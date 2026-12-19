@@ -1,0 +1,550 @@
+@import "tailwindcss";
+
+:root {
+  --cloud-card-opacity: 0.9;
+  --cloud-accent-glow: rgba(14, 165, 233, 0.22);
+  --cloud-accent-glow-2: rgba(56, 189, 248, 0.14);
+}
+
+/* ---------- Couleurs d'accent dynamiques ---------- */
+[data-accent="sky"] {
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --cloud-accent-glow: rgba(14, 165, 233, 0.24);
+  --cloud-accent-glow-2: rgba(56, 189, 248, 0.14);
+}
+[data-accent="violet"] {
+  --color-sky-300: #c4b5fd;
+  --color-sky-400: #a78bfa;
+  --color-sky-500: #8b5cf6;
+  --cloud-accent-glow: rgba(139, 92, 246, 0.26);
+  --cloud-accent-glow-2: rgba(167, 139, 250, 0.15);
+}
+[data-accent="emerald"] {
+  --color-sky-300: #6ee7b7;
+  --color-sky-400: #34d399;
+  --color-sky-500: #10b981;
+  --cloud-accent-glow: rgba(16, 185, 129, 0.24);
+  --cloud-accent-glow-2: rgba(52, 211, 153, 0.14);
+}
+[data-accent="amber"] {
+  --color-sky-300: #fcd34d;
+  --color-sky-400: #fbbf24;
+  --color-sky-500: #f59e0b;
+  --cloud-accent-glow: rgba(245, 158, 11, 0.22);
+  --cloud-accent-glow-2: rgba(251, 191, 36, 0.14);
+}
+[data-accent="rose"] {
+  --color-sky-300: #fda4af;
+  --color-sky-400: #fb7185;
+  --color-sky-500: #f43f5e;
+  --cloud-accent-glow: rgba(244, 63, 94, 0.24);
+  --cloud-accent-glow-2: rgba(251, 113, 133, 0.14);
+}
+[data-accent="cyan"] {
+  --color-sky-300: #67e8f9;
+  --color-sky-400: #22d3ee;
+  --color-sky-500: #06b6d4;
+  --cloud-accent-glow: rgba(6, 182, 212, 0.24);
+  --cloud-accent-glow-2: rgba(34, 211, 238, 0.14);
+}
+[data-accent="indigo"] {
+  --color-sky-300: #a5b4fc;
+  --color-sky-400: #818cf8;
+  --color-sky-500: #6366f1;
+  --cloud-accent-glow: rgba(99, 102, 241, 0.26);
+  --cloud-accent-glow-2: rgba(129, 140, 248, 0.16);
+}
+[data-accent="slate"] {
+  --color-sky-300: #cbd5e1;
+  --color-sky-400: #94a3b8;
+  --color-sky-500: #64748b;
+  --cloud-accent-glow: rgba(148, 163, 184, 0.22);
+  --cloud-accent-glow-2: rgba(100, 116, 139, 0.14);
+}
+
+/* ---------- Ambiances sombres (Graphite, Nuit, Moka, Noir pur OLED) ---------- */
+[data-theme="dark"][data-bg="nuit"] {
+  --color-slate-950: #070b14;
+  --color-slate-900: #0d1526;
+  --color-slate-800: #1b2842;
+  --color-slate-700: #2a3c5e;
+}
+[data-theme="dark"][data-bg="moka"] {
+  --color-slate-950: #0f0b09;
+  --color-slate-900: #1b1410;
+  --color-slate-800: #31241d;
+  --color-slate-700: #48362b;
+}
+[data-theme="dark"][data-bg="noir"] {
+  --color-slate-950: #000000;
+  --color-slate-900: #0a0a0c;
+  --color-slate-800: #1c1c21;
+  --color-slate-700: #2e2e36;
+}
+
+/* ---------- Thème Minuit (OLED) ---------- */
+[data-theme="midnight"] {
+  --color-slate-950: #03050a;
+  --color-slate-900: #0a0f1c;
+  --color-slate-800: #161f33;
+  --color-slate-700: #263450;
+}
+
+/* ---------- Thème Clair ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --color-slate-950: #f1f5f9;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-400: #475569;
+  --color-slate-300: #334155;
+  --color-slate-200: #1e293b;
+  --color-slate-100: #0f172a;
+}
+
+[data-theme="light"] .text-white {
+  color: #0f172a;
+}
+
+/* Garde un contraste lisible sur les boutons pleins colorés en thème clair */
+[data-theme="light"] .bg-sky-500,
+[data-theme="light"] .bg-rose-500,
+[data-theme="light"] .bg-emerald-500 {
+  color: #ffffff;
+}
+
+/* ---------- Teinte & opacité dynamiques des panneaux (dossiers, cartes, paramètres) ---------- */
+:root {
+  --cloud-panel-base: var(--color-slate-900);
+  --cloud-panel-border: var(--color-slate-800);
+}
+
+[data-surface="accent"] {
+  --cloud-panel-base: color-mix(in srgb, var(--color-sky-500) 20%, var(--color-slate-900));
+  --cloud-panel-border: color-mix(in srgb, var(--color-sky-400) 34%, var(--color-slate-800));
+}
+[data-surface="navy"] {
+  --cloud-panel-base: #0c2340;
+  --cloud-panel-border: #1b3d66;
+}
+[data-surface="indigo"] {
+  --cloud-panel-base: #1b1846;
+  --cloud-panel-border: #332e73;
+}
+[data-surface="emerald"] {
+  --cloud-panel-base: #072d25;
+  --cloud-panel-border: #125244;
+}
+[data-surface="amber"] {
+  --cloud-panel-base: #2e1e0a;
+  --cloud-panel-border: #593b14;
+}
+[data-surface="rose"] {
+  --cloud-panel-base: #32111d;
+  --cloud-panel-border: #5e2036;
+}
+[data-surface="carbon"] {
+  --cloud-panel-base: #090a0d;
+  --cloud-panel-border: #20232b;
+}
+
+/* Adaptation pastel douce en mode Clair */
+[data-theme="light"][data-surface="accent"] {
+  --cloud-panel-base: color-mix(in srgb, var(--color-sky-500) 10%, #ffffff);
+  --cloud-panel-border: color-mix(in srgb, var(--color-sky-500) 26%, #e2e8f0);
+}
+[data-theme="light"][data-surface="navy"] {
+  --cloud-panel-base: #eff6ff;
+  --cloud-panel-border: #bfdbfe;
+}
+[data-theme="light"][data-surface="indigo"] {
+  --cloud-panel-base: #eef2ff;
+  --cloud-panel-border: #c7d2fe;
+}
+[data-theme="light"][data-surface="emerald"] {
+  --cloud-panel-base: #ecfdf5;
+  --cloud-panel-border: #a7f3d0;
+}
+[data-theme="light"][data-surface="amber"] {
+  --cloud-panel-base: #fffbeb;
+  --cloud-panel-border: #fde68a;
+}
+[data-theme="light"][data-surface="rose"] {
+  --cloud-panel-base: #fff1f2;
+  --cloud-panel-border: #fecdd3;
+}
+[data-theme="light"][data-surface="carbon"] {
+  --cloud-panel-base: #f8fafc;
+  --cloud-panel-border: #cbd5e1;
+}
+
+.cloud-panel {
+  background-color: color-mix(in srgb, var(--cloud-panel-base) calc(var(--cloud-card-opacity) * 100%), transparent);
+  border-color: var(--cloud-panel-border);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 12px 32px -14px rgba(2, 6, 23, 0.55);
+}
+
+[data-theme="light"] .cloud-panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 26px -12px rgba(15, 23, 42, 0.1);
+}
+
+/* Halos de lumière interface & icônes (indépendants des halos de la page de connexion) */
+[data-ui-glow="off"] .cloud-panel {
+  box-shadow: none;
+}
+
+/* ---------- Barres de progression unifiées (6 effets : aucun, shimmer, pulse, rayures, flux, neon) ---------- */
+.cloud-progress {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--color-slate-800);
+}
+
+[data-theme="light"] .cloud-progress {
+  background-color: #e2e8f0;
+}
+
+.cloud-progress > .cloud-progress-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-sky-500), var(--color-sky-400));
+  transition: width 0.15s ease;
+}
+
+.cloud-progress > .cloud-progress-fill.is-danger {
+  background: linear-gradient(90deg, #f43f5e, #fb7185);
+}
+
+@keyframes cloud-pbar-shimmer {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(260%); }
+}
+@keyframes cloud-pbar-pulse {
+  0%, 100% { opacity: 0.45; transform: scaleX(0.8); }
+  50% { opacity: 1; transform: scaleX(1.15); }
+}
+@keyframes cloud-pbar-stripes {
+  0% { background-position: 0 0; }
+  100% { background-position: 28px 0; }
+}
+@keyframes cloud-pbar-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+[data-progress="shimmer"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill::after,
+[data-progress="neon"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill::after,
+.cloud-progress[data-pfx="shimmer"] > .cloud-progress-fill::after,
+.cloud-progress[data-pfx="neon"] > .cloud-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  animation: cloud-pbar-shimmer 1.6s ease-in-out infinite;
+}
+
+[data-progress="pulse"] .cloud-progress:not([data-pfx]),
+.cloud-progress[data-pfx="pulse"] {
+  box-shadow: 0 0 8px var(--cloud-accent-glow);
+}
+
+[data-progress="neon"] .cloud-progress:not([data-pfx]),
+.cloud-progress[data-pfx="neon"] {
+  box-shadow: 0 0 12px var(--cloud-accent-glow), 0 0 4px var(--cloud-accent-glow-2);
+}
+
+[data-progress="pulse"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill::before,
+[data-progress="neon"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill::before,
+.cloud-progress[data-pfx="pulse"] > .cloud-progress-fill::before,
+.cloud-progress[data-pfx="neon"] > .cloud-progress-fill::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  border-radius: 9999px;
+  transform-origin: right center;
+  background: linear-gradient(90deg, transparent, var(--color-sky-300));
+  box-shadow: 0 0 10px var(--color-sky-300);
+  animation: cloud-pbar-pulse 1.35s ease-in-out infinite;
+}
+
+[data-progress="rayures"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill::after,
+.cloud-progress[data-pfx="rayures"] > .cloud-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.24) 0 7px,
+    transparent 7px 14px
+  );
+  background-size: 28px 28px;
+  animation: cloud-pbar-stripes 0.9s linear infinite;
+}
+
+[data-progress="flux"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill,
+.cloud-progress[data-pfx="flux"] > .cloud-progress-fill {
+  background: linear-gradient(90deg, var(--color-sky-500), var(--color-sky-300), var(--color-sky-500));
+  background-size: 200% 100%;
+  animation: cloud-pbar-flow 2s linear infinite;
+}
+
+[data-progress="flux"] .cloud-progress:not([data-pfx]) > .cloud-progress-fill.is-danger {
+  background: linear-gradient(90deg, #f43f5e, #fda4af, #f43f5e);
+  background-size: 200% 100%;
+}
+
+@keyframes cloud-modal-enter {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes cloud-menu-enter {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.cloud-modal-in {
+  animation: cloud-modal-enter 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cloud-menu-in {
+  animation: cloud-menu-enter 0.11s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------- Densité compacte ---------- */
+[data-density="compact"] .cloud-row {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+/* ---------- 10 Animations d'ambiance GPU-accélérées ---------- */
+:root {
+  --cloud-travel-y: 105vh;
+  --cloud-star-color: #ffffff;
+  --cloud-snow-color: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="light"] {
+  --cloud-star-color: var(--color-sky-500);
+  --cloud-snow-color: rgba(56, 189, 248, 0.55);
+}
+
+@keyframes cloud-aurora-drift {
+  0%, 100% { transform: translate3d(-4%, -3%, 0) scale(1); }
+  50% { transform: translate3d(5%, 4%, 0) scale(1.12); }
+}
+@keyframes cloud-aurora-drift-rev {
+  0%, 100% { transform: translate3d(4%, 3%, 0) scale(1.06); }
+  50% { transform: translate3d(-5%, -4%, 0) scale(0.96); }
+}
+@keyframes cloud-twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.85); }
+  50% { opacity: 0.95; transform: scale(1.25); }
+}
+@keyframes cloud-float-up {
+  0% { transform: translate3d(0, var(--cloud-travel-y), 0) scale(0.7); opacity: 0; }
+  12% { opacity: 0.78; }
+  88% { opacity: 0.65; }
+  100% { transform: translate3d(24px, -12%, 0) scale(1.1); opacity: 0; }
+}
+@keyframes cloud-wave-slide {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-6%, 8px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes cloud-meteor {
+  0% { transform: translate3d(0, 0, 0) rotate(-35deg); opacity: 0; }
+  4% { opacity: 0.95; }
+  22% { transform: translate3d(-72vmax, 50vmax, 0) rotate(-35deg); opacity: 0; }
+  100% { transform: translate3d(-72vmax, 50vmax, 0) rotate(-35deg); opacity: 0; }
+}
+@keyframes cloud-pulse-ring {
+  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0; }
+  14% { opacity: 0.55; }
+  100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+}
+@keyframes cloud-bokeh-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.25; }
+  50% { transform: translate3d(28px, -24px, 0) scale(1.18); opacity: 0.48; }
+}
+@keyframes cloud-rain-fall {
+  0% { transform: translate3d(0, -120%, 0); opacity: 0; }
+  14% { opacity: 0.7; }
+  86% { opacity: 0.55; }
+  100% { transform: translate3d(0, var(--cloud-travel-y), 0); opacity: 0; }
+}
+@keyframes cloud-prism-spin {
+  0% { transform: translate(-50%, -50%) rotate(0deg); }
+  100% { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes cloud-snow-fall {
+  0% { transform: translate3d(0, -16px, 0); opacity: 0; }
+  12% { opacity: 0.85; }
+  50% { transform: translate3d(22px, calc(var(--cloud-travel-y) * 0.5), 0); opacity: 0.75; }
+  100% { transform: translate3d(-14px, var(--cloud-travel-y), 0); opacity: 0; }
+}
+
+.anim-aurora-1 { animation: cloud-aurora-drift 16s ease-in-out infinite; }
+.anim-aurora-2 { animation: cloud-aurora-drift-rev 20s ease-in-out infinite; }
+.anim-star { animation: cloud-twinkle var(--d, 4s) ease-in-out infinite both; }
+.anim-particle { opacity: 0; animation: cloud-float-up var(--d, 14s) linear infinite both; }
+.anim-wave-1 { animation: cloud-wave-slide 14s ease-in-out infinite; }
+.anim-wave-2 { animation: cloud-wave-slide 19s ease-in-out infinite reverse; }
+.anim-meteor { opacity: 0; will-change: transform, opacity; animation: cloud-meteor var(--d, 7s) linear infinite both; }
+.anim-ring { opacity: 0; will-change: transform, opacity; animation: cloud-pulse-ring 7s ease-out infinite both; }
+.anim-bokeh { animation: cloud-bokeh-float var(--d, 15s) ease-in-out infinite both; }
+.anim-rain { opacity: 0; animation: cloud-rain-fall var(--d, 6s) linear infinite both; }
+.anim-prism { animation: cloud-prism-spin 36s linear infinite; }
+.anim-snow { opacity: 0; animation: cloud-snow-fall var(--d, 12s) linear infinite both; }
+
+.cloud-login-glow {
+  border-color: color-mix(in srgb, var(--color-sky-400) 42%, var(--color-slate-800));
+  box-shadow:
+    0 24px 55px -16px rgba(2, 6, 23, 0.72),
+    0 0 38px -8px var(--cloud-accent-glow),
+    inset 0 1px 0 color-mix(in srgb, var(--color-sky-300) 24%, rgba(255, 255, 255, 0.08));
+}
+
+.cloud-login-logo-glow {
+  box-shadow: 0 0 22px -2px var(--cloud-accent-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="always"]) .anim-aurora-1,
+  :root:not([data-motion="always"]) .anim-aurora-2,
+  :root:not([data-motion="always"]) .anim-star,
+  :root:not([data-motion="always"]) .anim-particle,
+  :root:not([data-motion="always"]) .anim-wave-1,
+  :root:not([data-motion="always"]) .anim-wave-2,
+  :root:not([data-motion="always"]) .anim-meteor,
+  :root:not([data-motion="always"]) .anim-ring,
+  :root:not([data-motion="always"]) .anim-bokeh,
+  :root:not([data-motion="always"]) .anim-rain,
+  :root:not([data-motion="always"]) .anim-prism,
+  :root:not([data-motion="always"]) .anim-snow,
+  :root:not([data-motion="always"]) .cloud-modal-in,
+  :root:not([data-motion="always"]) .cloud-menu-in,
+  :root:not([data-motion="always"]) .cloud-progress-fill,
+  :root:not([data-motion="always"]) .cloud-progress-fill::before,
+  :root:not([data-motion="always"]) .cloud-progress-fill::after {
+    animation: none !important;
+  }
+}
+
+@layer base {
+  :root {
+    --cloud-scroll-track: transparent;
+    --cloud-scroll-thumb: color-mix(in srgb, var(--color-sky-400) 24%, rgba(148, 163, 184, 0.28));
+    --cloud-scroll-thumb-hover: color-mix(in srgb, var(--color-sky-400) 58%, rgba(148, 163, 184, 0.42));
+  }
+
+  [data-theme="light"] {
+    --cloud-scroll-track: transparent;
+    --cloud-scroll-thumb: color-mix(in srgb, var(--color-sky-500) 22%, rgba(100, 116, 139, 0.3));
+    --cloud-scroll-thumb-hover: color-mix(in srgb, var(--color-sky-500) 55%, rgba(71, 85, 105, 0.45));
+  }
+
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--color-slate-950);
+    color: var(--color-slate-100);
+  }
+
+  /* Barres de défilement fines, arrondies et assorties au thème + couleur d'accent */
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--cloud-scroll-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--cloud-scroll-thumb);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    transition: background-color 0.15s ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--cloud-scroll-thumb-hover);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Firefox (utilise les propriétés standard sans écraser ::-webkit-scrollbar sous Chromium) */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--cloud-scroll-thumb) var(--cloud-scroll-track);
+    }
+  }
+}
+
+/* ---------- Tirer vers le bas pour recharger (mobile / PWA) ---------- */
+.cloud-ptr {
+  position: fixed;
+  top: -48px;
+  left: 50%;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid var(--cloud-panel-border);
+  background-color: color-mix(in srgb, var(--cloud-panel-base) 96%, transparent);
+  color: var(--color-slate-100);
+  font-size: 0.78rem;
+  font-weight: 500;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px -10px rgba(2, 6, 23, 0.55);
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease;
+}
+
+[data-theme="light"] .cloud-ptr {
+  color: var(--color-slate-900);
+  box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.16);
+}
+
+.cloud-ptr.is-pulling {
+  transition: border-color 0.16s ease;
+}
+
+.cloud-ptr.is-ready,
+.cloud-ptr.is-loading {
+  border-color: color-mix(in srgb, var(--color-sky-400) 65%, transparent);
+}
+
+@keyframes cloud-ptr-spin {
+  to { transform: rotate(360deg); }
+}
+
+.cloud-ptr-spin {
+  animation: cloud-ptr-spin 0.7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="always"]) .cloud-ptr-spin {
+    animation: none !important;
+  }
+}

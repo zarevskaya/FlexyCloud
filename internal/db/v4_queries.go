@@ -1,0 +1,144 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"time"
+)
+
+/* ---------- Purge automatique de la corbeille ---------- */
+
+// PurgeExpiredTrash supprime définitivement tous les fichiers et dossiers en corbeille depuis cutoffUnix ou avant,
+// et renvoie les clés de stockage physiques à effacer du disque.
+func (r *SQLiteRepo) PurgeExpiredTrash(ctx context.Context, cutoffUnix int64) ([]string, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	// Collecte les clés de tous les fichiers qui seront supprimés :
+	// - fichiers directement mis en corbeille avant cutoffUnix
+	// - fichiers situés dans des dossiers mis en corbeille avant cutoffUnix (ON DELETE CASCADE)
+	rows, err := tx.QueryContext(ctx,
+		`WITH RECURSIVE expired_folders(id) AS (
+			SELECT id FROM folders WHERE deleted_at IS NOT NULL AND deleted_at <= ?
+			UNION ALL
+			SELECT c.id FROM folders c JOIN expired_folders ef ON c.parent_id = ef.id
+		)
+		SELECT DISTINCT storage_key FROM files
+		WHERE (deleted_at IS NOT NULL AND deleted_at <= ?)
+		   OR folder_id IN (SELECT id FROM expired_folders)`,
+		cutoffUnix, cutoffUnix,
+	)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM files WHERE deleted_at IS NOT NULL AND deleted_at <= ?`, cutoffUnix,
+	); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM folders WHERE deleted_at IS NOT NULL AND deleted_at <= ?`, cutoffUnix,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
+/* ---------- Journal d'activité / Audit ---------- */
+
+func (r *SQLiteRepo) RecordAudit(ctx context.Context, e AuditEntry) error {
+	if e.CreatedAt == 0 {
+		e.CreatedAt = time.Now().Unix()
+	}
+	okVal := 0
+	if e.OK {
+		okVal = 1
+	}
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO audit_logs (user_id, username, action, target, ip, ok, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		e.UserID, e.Username, e.Action, e.Target, e.IP, okVal, e.CreatedAt,
+	)
+	return err
+}
+
+func (r *SQLiteRepo) ListUserAudit(ctx context.Context, userID string, limit int) ([]AuditEntry, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, user_id, username, action, target, ip, ok, created_at
+		 FROM audit_logs
+		 WHERE user_id = ?
+		 ORDER BY created_at DESC, id DESC
+		 LIMIT ?`,
+		userID, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAuditRows(rows)
+}
+
+func (r *SQLiteRepo) ListAllAudit(ctx context.Context, limit int) ([]AuditEntry, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, user_id, username, action, target, ip, ok, created_at
+		 FROM audit_logs
+		 ORDER BY created_at DESC, id DESC
+		 LIMIT ?`,
+		limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAuditRows(rows)
+}
+
+func (r *SQLiteRepo) PruneOldAuditLogs(ctx context.Context, cutoffUnix int64) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM audit_logs WHERE created_at < ?`, cutoffUnix)
+	return err
+}
+
+func scanAuditRows(rows *sql.Rows) ([]AuditEntry, error) {
+	out := []AuditEntry{}
+	for rows.Next() {
+		var e AuditEntry
+		var uid sql.NullString
+		var okInt int
+		if err := rows.Scan(&e.ID, &uid, &e.Username, &e.Action, &e.Target, &e.IP, &okInt, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		if uid.Valid {
+			e.UserID = &uid.String
+		}
+		e.OK = okInt != 0
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

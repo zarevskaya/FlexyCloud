@@ -1,0 +1,8 @@
+.git
+.env
+data/
+web/node_modules/
+internal/api/dist/
+*.db
+*.db-wal
+*.db-shm

@@ -1,0 +1,43 @@
+name: flexycloud
+
+services:
+  flexycloud:
+    build: .
+    image: flexycloud:latest
+    container_name: flexycloud
+    restart: unless-stopped
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${PORT:-8080}:8080"
+    environment:
+      DATA_DIR: /data
+      PORT: "8080"
+      DOMAIN: "${DOMAIN:-}"
+      TRUST_PROXY: "${TRUST_PROXY:-}"
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-2048}"
+      SESSION_HOURS: "${SESSION_HOURS:-168}"
+      SESSION_IDLE_MINUTES: "${SESSION_IDLE_MINUTES:-120}"
+      TRASH_RETENTION_DAYS: "${TRASH_RETENTION_DAYS:-30}"
+      MOUNT_MASTER_KEY: "${MOUNT_MASTER_KEY:-}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cloud", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

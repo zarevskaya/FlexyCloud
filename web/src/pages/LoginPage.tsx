@@ -1,0 +1,153 @@
+import { FormEvent, useState } from 'react';
+import { Cloud, LogIn, ShieldCheck } from 'lucide-react';
+import { api, ApiError, Branding, User } from '../api/client';
+import { AppBackground } from '../components/AppBackground';
+
+interface LoginPageProps {
+  branding: Branding;
+  onSuccess: (user: User) => void;
+}
+
+export function LoginPage({ branding, onSuccess }: LoginPageProps) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [needOtp, setNeedOtp] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await api.login(username.trim(), password, otp.trim() || undefined);
+      onSuccess(res.user);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.data?.totpRequired) {
+          setNeedOtp(true);
+        }
+        setError(err.message);
+      } else {
+        setError('Connexion impossible.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const cardBg = `color-mix(in srgb, var(--color-slate-900) ${branding.loginOpacity}%, transparent)`;
+  const loginWpUrl = branding.hasLoginBg
+    ? `/api/v1/branding/wallpaper${branding.loginBgVersion ? `?v=${branding.loginBgVersion}` : ''}`
+    : null;
+
+  return (
+    <div
+      data-accent={branding.loginAccent || 'sky'}
+      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10"
+    >
+      <AppBackground
+        background={branding.loginBackground || (branding.hasLoginBg ? 'custom' : 'aurora')}
+        animation={branding.loginAnimation || 'none'}
+        bgBlur={branding.loginBlur}
+        bgDim={branding.loginDim}
+        wallpaperUrl={loginWpUrl}
+      />
+
+      <div
+        className={`w-full max-w-sm rounded-2xl border border-slate-800/80 p-7 shadow-2xl backdrop-blur-md ${
+          branding.loginGlow !== false ? 'cloud-login-glow' : ''
+        }`}
+        style={{ backgroundColor: cardBg }}
+      >
+        <div className="mb-6 flex items-center gap-3">
+          <div
+            className={`flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400 ${
+              branding.loginGlow !== false ? 'cloud-login-logo-glow' : ''
+            }`}
+          >
+            <Cloud className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-lg font-semibold text-white">{branding.appName}</h1>
+            <p className="text-xs text-slate-400">
+              {branding.subtitle || 'Connectez-vous à votre espace'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300" htmlFor="login-user">
+              Identifiant
+            </label>
+            <input
+              id="login-user"
+              type="text"
+              required
+              autoFocus={!needOtp}
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300" htmlFor="login-pass">
+              Mot de passe
+            </label>
+            <input
+              id="login-pass"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+
+          {needOtp && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5">
+              <label
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-sky-300"
+                htmlFor="login-otp"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Code 2FA (ou code de secours)
+              </label>
+              <input
+                id="login-otp"
+                type="text"
+                required
+                autoFocus
+                autoComplete="one-time-code"
+                placeholder="123456 ou XXXX-XXXX-XXXX-XXXX"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4" />
+            {loading ? 'Connexion…' : 'Se connecter'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

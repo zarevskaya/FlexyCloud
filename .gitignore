@@ -1,0 +1,12 @@
+.env
+data/
+web/node_modules/
+internal/api/dist/assets/
+cloud
+*.db
+*.db-wal
+*.db-shm
+GEMINI.md
+*_test.go
+*.log
+.DS_Store

@@ -1,0 +1,45 @@
+# Étape 1 : Build du frontend React + TypeScript + Tailwind
+FROM node:22-alpine AS web-builder
+WORKDIR /src/web
+
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+
+COPY web/ ./
+RUN npm run build
+
+# Étape 2 : Build du binaire Go statique (pur Go, sans CGO)
+FROM golang:1.24-alpine AS go-builder
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+COPY --from=web-builder /src/internal/api/dist ./internal/api/dist
+
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/cloud ./cmd/server
+
+# Étape 3 : Image finale minimale et non-root
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata \
+ && addgroup -g 1000 -S cloud \
+ && adduser -u 1000 -S cloud -G cloud \
+ && mkdir -p /data/storage \
+ && chown -R 1000:1000 /data
+
+COPY --from=go-builder /out/cloud /usr/local/bin/cloud
+
+USER 1000:1000
+WORKDIR /data
+ENV DATA_DIR=/data \
+    PORT=8080
+
+EXPOSE 8080
+VOLUME ["/data"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/usr/local/bin/cloud", "-healthcheck"]
+
+ENTRYPOINT ["/usr/local/bin/cloud"]
