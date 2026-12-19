@@ -1,99 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0d1b30"/>
-      <stop offset="55%" stop-color="#07101e"/>
-      <stop offset="100%" stop-color="#040912"/>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2dd4bf"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="48%" r="46%">
-      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.24"/>
-      <stop offset="52%" stop-color="#6366f1" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#040912" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.34"/>
-      <stop offset="50%" stop-color="#2dd4bf" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.30"/>
-    </linearGradient>
-    <linearGradient id="backLoop" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#6366f1"/>
-      <stop offset="48%" stop-color="#0284c7"/>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#818cf8"/>
       <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
-    <linearGradient id="frontLoop" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="45%" stop-color="#22d3ee"/>
-      <stop offset="82%" stop-color="#2dd4bf"/>
-      <stop offset="100%" stop-color="#99f6e4"/>
-    </linearGradient>
-    <filter id="ribbonShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#020617" flood-opacity="0.62"/>
-    </filter>
   </defs>
-
-  <!-- Fond squircle sombre + halo -->
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
-  <rect x="14" y="14" width="484" height="484" rx="104" fill="none" stroke="url(#rim)" stroke-width="3"/>
-
-  <!-- Ruban continu fluide (boucle infinie / nuage modulaire) -->
-  <g transform="translate(0,4)">
-    <!-- Passe arrière : indigo -> bleu ciel -->
-    <path d="M256 266
-             C226 320 184 344 142 332
-             C96 318 82 266 104 220
-             C128 170 190 156 242 204
-             L276 238
-             C318 280 356 218 358 190"
-          fill="none"
-          stroke="url(#backLoop)"
-          stroke-width="58"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          opacity="0.92"/>
-
-    <!-- Passe arrière boucle droite -->
-    <path d="M242 212
-             C284 152 362 146 398 202
-             C426 246 410 314 358 332
-             C318 346 284 316 256 266"
-          fill="none"
-          stroke="url(#backLoop)"
-          stroke-width="58"
-          stroke-linecap="round"
-          stroke-linejoin="round"/>
-
-    <!-- Ombre de séparation au croisement central pour l'effet Möbius 3D -->
-    <path d="M188 320
-             C218 300 238 280 256 254
-             C278 220 308 186 352 178"
-          fill="none"
-          stroke="#050b14"
-          stroke-width="78"
-          stroke-linecap="round"
-          opacity="0.58"/>
-
-    <!-- Passe avant lumineuse : bleu ciel -> cyan -> turquoise -->
-    <path d="M142 332
-             C192 346 232 308 256 266
-             C286 214 316 172 360 176
-             C402 180 422 222 406 268
-             C392 310 352 338 308 328"
-          fill="none"
-          stroke="url(#frontLoop)"
-          stroke-width="58"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          filter="url(#ribbonShadow)"/>
-
-    <!-- Reflet spéculaire discret le long de la crête -->
-    <path d="M262 252
-             C288 210 318 176 358 176
-             C382 176 398 190 404 210"
-          fill="none"
-          stroke="#e0f2fe"
-          stroke-width="6"
-          stroke-linecap="round"
-          opacity="0.38"/>
-  </g>
+  <rect width="64" height="64" rx="16" fill="#08111f"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="none" stroke="url(#g)" stroke-opacity="0.45"/>
+  <rect x="18" y="16" width="28" height="9" rx="4.5" fill="url(#g2)"/>
+  <rect x="11" y="28" width="42" height="9" rx="4.5" fill="url(#g)"/>
+  <rect x="18" y="40" width="28" height="9" rx="4.5" fill="url(#g)" opacity="0.72"/>
 </svg>
