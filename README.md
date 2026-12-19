@@ -38,7 +38,8 @@ Ouvrez `http://IP-du-serveur:8080`, saisissez le code d'installation et créez l
 - **Partages protégés** — Liens uniques (192 bits) pour fichiers ou dossiers complets, avec mot de passe Argon2id, expiration et limite de téléchargements.
 - **WebDAV à la demande** — Désactivé par défaut ; montable comme lecteur réseau (Windows, macOS, Linux, `rclone`) avec identifiants dédiés compatibles 2FA.
 - **Stockages externes (opt-in)** — Montage de buckets **S3** (RustFS, MinIO, Garage, R2…), serveurs **SSH/SFTP** (empreinte SHA-256 épinglée) et **WebDAV** distants, secrets chiffrés en AES-256-GCM.
-- **Sécurité & PWA** — Conteneur non-root en lecture seule, cookies `__Host-` / `Secure` / HSTS en HTTPS, 2FA TOTP, thèmes personnalisables et application installable (PWA).
+- **Sécurité** — Conteneur non-root en lecture seule, cookies `__Host-` / `Secure` / HSTS en HTTPS, 2FA TOTP.
+- **Personnalisation & mobile** — Thèmes personnalisables (fonds et animations) et application installable (**PWA**).
 
 ---
 
