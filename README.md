@@ -16,7 +16,7 @@ Frontend React embarqué · SQLite WAL sans CGO · stockage streaming par UUID.<
 ## Aperçu
 
 <p align="center">
-  <img src="screenshots/files.png" alt="Galerie de fichiers et activité récente FlexyCloud" width="100%">
+  <img src="screenshots/files-v2.png" alt="Galerie de fichiers et activité récente FlexyCloud" width="100%">
 </p>
 
 ---
