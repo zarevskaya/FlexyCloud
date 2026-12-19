@@ -1,12 +1,12 @@
 module cloud
 
-go 1.24.2
+go 1.26.0
 
 require (
 	github.com/google/uuid v1.6.0
 	github.com/pressly/goose/v3 v3.24.2
-	golang.org/x/crypto v0.36.0
-	golang.org/x/image v0.25.0
+	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.49.0
 	modernc.org/sqlite v1.36.2
 )
 
@@ -19,8 +19,8 @@ require (
 	github.com/sethvargo/go-retry v0.3.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/exp v0.0.0-20250305212735-054e65f0b394 // indirect
-	golang.org/x/sync v0.12.0 // indirect
-	golang.org/x/sys v0.31.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	modernc.org/libc v1.61.13 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.9.1 // indirect

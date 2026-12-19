@@ -9,7 +9,7 @@ COPY web/ ./
 RUN npm run build
 
 # Étape 2 : Build du binaire Go statique (pur Go, sans CGO)
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS go-builder
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -24,8 +24,9 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/cloud ./cmd/server
 
 # Étape 3 : Image finale minimale et non-root
-FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata \
+FROM alpine:3.23
+RUN apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates tzdata \
  && addgroup -g 1000 -S cloud \
  && adduser -u 1000 -S cloud -G cloud \
  && mkdir -p /data/storage \
