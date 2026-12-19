@@ -23,17 +23,19 @@ Frontend React embarqué · SQLite WAL sans CGO · stockage streaming par UUID.<
 
 ## Installation
 
-Prérequis : **Git**, **Docker** et **Docker Compose**.
+Prérequis : **Docker** et **Docker Compose** (image multi-arch `linux/amd64` & `linux/arm64` publiée sur GHCR).
 
 ```bash
-git clone https://github.com/zarevskaya/FlexyCloud.git && cd FlexyCloud
+mkdir -p flexycloud && cd flexycloud
+curl -fsSLO https://raw.githubusercontent.com/zarevskaya/FlexyCloud/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/zarevskaya/FlexyCloud/main/.env.example
 cp .env.example .env
 mkdir -p data && chown -R 1000:1000 data
-docker compose up -d --build
+docker compose up -d
 docker compose logs --tail=30 flexycloud    # affiche le code d'installation
 ```
 
-> Vous préférez une archive ? Téléchargez-la sur [Releases](https://github.com/zarevskaya/FlexyCloud/releases), extrayez-la (`tar -xzf flexycloud-1.0.0.tar.gz && cd FlexyCloud`), puis lancez les mêmes commandes.
+> Vous préférez construire l'image localement ? `git clone https://github.com/zarevskaya/FlexyCloud.git && cd FlexyCloud`, décommentez `build: .` dans `docker-compose.yml`, puis `docker compose up -d --build`. (Archives aussi disponibles sur [Releases](https://github.com/zarevskaya/FlexyCloud/releases).)
 
 Ouvrez `http://IP-du-serveur:8080`, saisissez le code d'installation et créez le compte administrateur.
 
@@ -56,13 +58,11 @@ Ouvrez `http://IP-du-serveur:8080`, saisissez le code d'installation et créez l
 Depuis le dossier de FlexyCloud (celui qui contient `.env` et `data/`) :
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
-Ni `.env` ni `data/` ne sont suivis par Git : vos réglages et fichiers restent intacts.
-
-*(Installé via archive ? Remplacez `git pull` par `tar -xzf ../flexycloud-X.Y.Z.tar.gz --strip-components=1` depuis [Releases](https://github.com/zarevskaya/FlexyCloud/releases).)*
+Vos réglages (`.env`) et fichiers (`data/`) sont conservés.
 
 ---
 

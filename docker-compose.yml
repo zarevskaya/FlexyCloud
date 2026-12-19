@@ -2,8 +2,9 @@ name: flexycloud
 
 services:
   flexycloud:
-    build: .
-    image: flexycloud:latest
+    image: ghcr.io/zarevskaya/flexycloud:latest
+    # Pour construire l'image localement : décommentez la ligne suivante
+    # build: .
     container_name: flexycloud
     restart: unless-stopped
     ports:
