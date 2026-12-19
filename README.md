@@ -1,4 +1,4 @@
-<p align="center"><img src="web/public/icon.svg" width="84" alt="FlexyCloud"></p>
+<p align="center"><img src="web/public/mark.png" width="160" alt="FlexyCloud"></p>
 
 <h1 align="center">FlexyCloud</h1>
 
