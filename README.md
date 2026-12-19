@@ -66,16 +66,26 @@ Ni `.env` ni `data/` ne sont suivis par Git : vos réglages et fichiers restent 
 
 ---
 
+## Variables d'environnement
+
+Tout se règle dans `.env` (modèle commenté : [`.env.example`](.env.example)), puis `docker compose up -d` :
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `BIND_IP` | `0.0.0.0` | Adresse d'écoute sur l'hôte (`127.0.0.1` derrière un reverse proxy local) |
+| `PORT` | `8080` | Port exposé sur l'hôte |
+| `DOMAIN` | *(vide)* | Domaine public HTTPS (active cookies `__Host-` / `Secure` et HSTS) |
+| `TRUST_PROXY` | *(vide)* | IP/CIDR du reverse proxy autorisés pour `X-Forwarded-*` (ex. `127.0.0.1,172.16.0.0/12`) |
+| `MAX_UPLOAD_MB` | `2048` | Taille maximale par fichier en Mo (2 Go) |
+| `SESSION_HOURS` | `168` | Durée maximale d'une session en heures (7 jours) |
+| `SESSION_IDLE_MINUTES` | `120` | Expiration après inactivité en minutes (2 heures) |
+| `TRASH_RETENTION_DAYS` | `30` | Purge automatique de la corbeille en jours (`0` = désactivée) |
+| `MOUNT_MASTER_KEY` | *(facultatif)* | Clé maître recommandée (`openssl rand -base64 32`) pour chiffrer TOTP et montages externes (S3, SFTP, WebDAV) |
+| `LOG_LEVEL` | `info` | Niveau de logs (`debug`, `info`, `warn`, `error`) |
+
 ## Reverse proxy HTTPS
 
-Définissez dans `.env` (modèle : [`.env.example`](.env.example)) :
-
-```env
-DOMAIN=cloud.exemple.fr
-TRUST_PROXY=<IP_ou_CIDR_du_proxy>
-```
-
-Puis relancez `docker compose up -d`. Les cookies passent automatiquement en `__Host-csid; Secure; HttpOnly; SameSite=Strict` et HSTS est activé.
+Définissez `DOMAIN=cloud.exemple.fr` et `TRUST_PROXY=<IP_ou_CIDR_du_proxy>` dans `.env`, puis relancez `docker compose up -d`. Les cookies passent automatiquement en `__Host-csid; Secure; HttpOnly; SameSite=Strict` et HSTS est activé.
 
 ---
 
