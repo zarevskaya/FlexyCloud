@@ -13,6 +13,14 @@ Frontend React embarqué · SQLite WAL sans CGO · stockage streaming par UUID.<
 
 ---
 
+## Aperçu
+
+<p align="center">
+  <img src="screenshots/files.png" alt="Galerie de fichiers et activité récente FlexyCloud" width="100%">
+</p>
+
+---
+
 ## Installation
 
 Prérequis : **Git**, **Docker** et **Docker Compose**.
