@@ -1,5 +1,5 @@
 # Étape 1 : Build du frontend React + TypeScript + Tailwind
-FROM node:22-alpine AS web-builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
 WORKDIR /src/web
 
 COPY web/package.json web/package-lock.json ./
@@ -9,7 +9,7 @@ COPY web/ ./
 RUN npm run build
 
 # Étape 2 : Build du binaire Go statique (pur Go, sans CGO)
-FROM golang:1.24-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS go-builder
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -19,7 +19,9 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=web-builder /src/internal/api/dist ./internal/api/dist
 
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/cloud ./cmd/server
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/cloud ./cmd/server
 
 # Étape 3 : Image finale minimale et non-root
 FROM alpine:3.21
