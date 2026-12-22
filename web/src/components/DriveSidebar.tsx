@@ -1,10 +1,7 @@
 import {
   Cloud,
   Database,
-  FilePlus2,
   FolderOpen,
-  FolderPlus,
-  FolderUp,
   HardDrive,
   LayoutDashboard,
   Lock,
@@ -14,7 +11,6 @@ import {
   Share2,
   Star,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import {
   Branding,
@@ -58,10 +54,6 @@ interface DriveSidebarProps {
   onSelectSftp: (id: string) => void;
   onSelectWebdav: (id: string) => void;
   onGoHome: () => void;
-  onTriggerUploadFiles: () => void;
-  onTriggerUploadFolder: () => void;
-  onTriggerNewFolder: () => void;
-  onTriggerNewNote: () => void;
   onLogout: () => void;
 }
 
@@ -87,10 +79,6 @@ export function DriveSidebar({
   onSelectSftp,
   onSelectWebdav,
   onGoHome,
-  onTriggerUploadFiles,
-  onTriggerUploadFolder,
-  onTriggerNewFolder,
-  onTriggerNewNote,
   onLogout,
 }: DriveSidebarProps) {
   const quotaPct =
@@ -134,47 +122,6 @@ export function DriveSidebar({
               <div className="truncate text-[11px] text-slate-400">{branding.subtitle}</div>
             </div>
           </button>
-
-          {/* Boutons rapides d'action */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onTriggerUploadFiles}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-3.5 py-2.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-sky-400"
-            >
-              <Upload className="h-4 w-4" />
-              <span>Importer des fichiers</span>
-            </button>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                title="Nouveau dossier"
-                onClick={onTriggerNewFolder}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700/70 bg-slate-950/40 px-1.5 py-2 text-[10px] font-medium text-slate-200 transition hover:bg-slate-800/70"
-              >
-                <FolderPlus className="h-3.5 w-3.5 text-sky-400" />
-                <span>Dossier</span>
-              </button>
-              <button
-                type="button"
-                title="Nouvelle note / fichier texte ou Markdown"
-                onClick={onTriggerNewNote}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700/70 bg-slate-950/40 px-1.5 py-2 text-[10px] font-medium text-slate-200 transition hover:bg-slate-800/70"
-              >
-                <FilePlus2 className="h-3.5 w-3.5 text-amber-400" />
-                <span>Note</span>
-              </button>
-              <button
-                type="button"
-                onClick={onTriggerUploadFolder}
-                title="Importer un dossier complet"
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-700/70 bg-slate-950/40 px-1.5 py-2 text-[10px] font-medium text-slate-200 transition hover:bg-slate-800/70"
-              >
-                <FolderUp className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Importer</span>
-              </button>
-            </div>
-          </div>
 
           {/* Navigation verticale */}
           <nav className="space-y-1">

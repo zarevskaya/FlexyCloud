@@ -11,7 +11,6 @@ import {
   Sparkles,
   Star,
   Trash2,
-  Upload,
   Users,
 } from 'lucide-react';
 import { api, DashboardPreferences, User, UserPreferences } from '../api/client';
@@ -234,22 +233,13 @@ export function DashboardSettingsSection({
       {/* Carte 1 : En-tête & Compteurs KPI */}
       <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-lg">
         <div className="mb-4 border-b border-slate-800/80 pb-3">
-          <h3 className="text-sm font-semibold text-white">Actions rapides &amp; compteurs (KPI)</h3>
+          <h3 className="text-sm font-semibold text-white">Compteurs (KPI)</h3>
           <p className="text-[11px] text-slate-400">
-            Activez ou masquez les boutons d&apos;action rapide et chaque carte de résumé. La grille
-            s&apos;adapte automatiquement.
+            Activez ou masquez chaque carte de résumé. La grille s&apos;adapte automatiquement.
           </p>
         </div>
 
         <div className="space-y-2.5">
-          <ToggleRow
-            icon={<Upload className="h-4 w-4 text-sky-400" />}
-            title="Barre d'actions rapides"
-            description="Boutons Importer, Nouveau dossier et Nouvelle note en haut du tableau de bord."
-            checked={dash.quickActions}
-            disabled={saving}
-            onToggle={(v) => void patchDashboard({ quickActions: v })}
-          />
           <ToggleRow
             icon={<FolderOpen className="h-4 w-4 text-sky-400" />}
             title="Carte Fichiers & dossiers"

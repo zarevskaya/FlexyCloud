@@ -315,6 +315,18 @@ export function DrivePage({
     [prefs, onPrefsChange],
   );
 
+  const changeFilesLayout = useCallback(
+    (layout: UserPreferences['filesLayout']) => {
+      if ((prefs.filesLayout || 'centered') === layout) return;
+      onPrefsChange({ ...prefs, filesLayout: layout });
+      void api
+        .updatePreferences({ filesLayout: layout })
+        .then((updated) => onPrefsChange(updated))
+        .catch(() => {});
+    },
+    [prefs, onPrefsChange],
+  );
+
   const changeSortKey = useCallback((key: SortKey) => {
     setSortKey(key);
     try {
@@ -1250,18 +1262,6 @@ export function DrivePage({
           setSearch('');
           setFolderId(null);
         }}
-        onTriggerUploadFiles={() => fileInputRef.current?.click()}
-        onTriggerUploadFolder={() => folderInputRef.current?.click()}
-        onTriggerNewFolder={() => {
-          setTab('files');
-          setNewFolderName('');
-          setNewFolderColor('');
-          setShowNewFolder(true);
-        }}
-        onTriggerNewNote={() => {
-          setTab('files');
-          setEditorState({ open: true, file: null });
-        }}
         onLogout={onLogout}
       />
 
@@ -1296,19 +1296,6 @@ export function DrivePage({
             }}
             onPreviewFile={(file) => setPreviewFile(file)}
             onEditFile={(file) => setEditorState({ open: true, file })}
-            onTriggerUpload={() => fileInputRef.current?.click()}
-            onTriggerNewFolder={() => {
-              setFolderId(null);
-              setTab('files');
-              setNewFolderName('');
-              setNewFolderColor('');
-              setShowNewFolder(true);
-            }}
-            onTriggerNewNote={() => {
-              setFolderId(null);
-              setTab('files');
-              setEditorState({ open: true, file: null });
-            }}
             onStatsSync={({
               usedBytes: uBytes,
               quotaBytes: qBytes,
@@ -1458,6 +1445,63 @@ export function DrivePage({
                     >
                       <LayoutGrid className="h-3.5 w-3.5" />
                       <span className="hidden xl:inline">Grille</span>
+                    </button>
+                  </div>
+
+                  {/* Sélecteur d'icônes Mise en page (Centré / Pleine largeur / Volet détails) */}
+                  <div
+                    className="hidden items-center rounded-xl border border-slate-700/70 bg-slate-950/50 p-0.5 lg:flex"
+                    role="group"
+                    aria-label="Mise en page de Mes fichiers"
+                  >
+                    <button
+                      type="button"
+                      title="Mise en page : Centré"
+                      aria-pressed={(prefs.filesLayout || 'centered') === 'centered'}
+                      onClick={() => changeFilesLayout('centered')}
+                      className={`rounded-lg p-1.5 transition ${
+                        (prefs.filesLayout || 'centered') === 'centered'
+                          ? 'bg-sky-500/20 text-sky-300 shadow-xs'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="1.5" y="2.5" width="13" height="11" rx="2" strokeOpacity="0.45" />
+                        <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" fillOpacity="0.28" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      title="Mise en page : Pleine largeur"
+                      aria-pressed={prefs.filesLayout === 'full'}
+                      onClick={() => changeFilesLayout('full')}
+                      className={`rounded-lg p-1.5 transition ${
+                        prefs.filesLayout === 'full'
+                          ? 'bg-sky-500/20 text-sky-300 shadow-xs'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="currentColor" fillOpacity="0.22" />
+                        <path d="M4.5 8h7M9.5 6l2 2-2 2M6.5 6l-2 2 2 2" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      title="Mise en page : Volet détails"
+                      aria-pressed={prefs.filesLayout === 'split'}
+                      onClick={() => changeFilesLayout('split')}
+                      className={`rounded-lg p-1.5 transition ${
+                        prefs.filesLayout === 'split'
+                          ? 'bg-sky-500/20 text-sky-300 shadow-xs'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+                        <line x1="10" y1="2.5" x2="10" y2="13.5" />
+                        <rect x="10" y="2.5" width="4.5" height="11" rx="1" fill="currentColor" fillOpacity="0.28" stroke="none" />
+                      </svg>
                     </button>
                   </div>
                 </div>
