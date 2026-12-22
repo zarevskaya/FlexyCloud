@@ -189,7 +189,16 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex select-none flex-col bg-slate-950/95 backdrop-blur-md"
+      onDragStart={(e) => e.preventDefault()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -372,8 +381,10 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
             key={file.id}
             src={url}
             alt={file.name}
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
             onLoad={() => setImgLoaded(true)}
-            className={`max-w-[90vw] rounded-xl object-contain shadow-2xl transition-opacity duration-300 ${
+            className={`max-w-[90vw] select-none rounded-xl object-contain shadow-2xl transition-opacity duration-300 ${
               isImageSlideshow && showFilmstrip ? 'max-h-[70vh]' : 'max-h-[82vh]'
             } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
           />
@@ -474,8 +485,9 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
                   <img
                     src={api.thumbUrl(img.id)}
                     alt={img.name}
+                    draggable={false}
                     loading="lazy"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full select-none object-cover"
                   />
                 </button>
               );

@@ -133,6 +133,7 @@ interface InternalDragItem {
   kind: 'file' | 'folder';
   id: string;
   name: string;
+  parentId?: string | null;
 }
 
 type SortKey = 'name' | 'size' | 'date';
@@ -703,6 +704,14 @@ export function DrivePage({
     }
 
     if (kind === 'folder' && id === targetFolderId) return;
+    // Ignore silencieusement si l'élément est déjà dans le dossier cible (évite l'erreur "existe déjà")
+    if (kind === 'file') {
+      const curFile = files.find((f) => f.id === id) || searchResults?.files.find((f) => f.id === id);
+      if (curFile && (curFile.folderId ?? null) === (targetFolderId ?? null)) return;
+    } else if (kind === 'folder') {
+      const curDir = folders.find((f) => f.id === id) || searchResults?.folders.find((f) => f.id === id);
+      if (curDir && (curDir.parentId ?? null) === (targetFolderId ?? null)) return;
+    }
     try {
       if (kind === 'file') {
         await api.updateFile(id, { folderId: targetFolderId });
@@ -961,6 +970,7 @@ export function DrivePage({
 
   // Glisser-déposer externe (fichiers + dossiers entiers)
   function onWindowDragEnter(e: DragEvent) {
+    if (previewFile || editorState.open) return;
     if (tab === 's3' || tab === 'sftp' || tab === 'webdav') return;
     if (e.dataTransfer.types.includes(INTERNAL_DRAG_MIME)) return;
     if (!e.dataTransfer.types.includes('Files')) return;
@@ -970,6 +980,7 @@ export function DrivePage({
   }
 
   function onWindowDragLeave(e: DragEvent) {
+    if (previewFile || editorState.open) return;
     if (tab === 's3' || tab === 'sftp' || tab === 'webdav') return;
     if (e.dataTransfer.types.includes(INTERNAL_DRAG_MIME)) return;
     e.preventDefault();
@@ -981,6 +992,7 @@ export function DrivePage({
   }
 
   function onWindowDrop(e: DragEvent) {
+    if (previewFile || editorState.open) return;
     if (tab === 's3' || tab === 'sftp' || tab === 'webdav') return;
     if (e.dataTransfer.types.includes(INTERNAL_DRAG_MIME)) return;
     e.preventDefault();
@@ -995,11 +1007,16 @@ export function DrivePage({
 
   // Glisser-déposer interne (déplacement dans un dossier)
   function startInternalDrag(e: DragEvent, item: InternalDragItem) {
+    if (previewFile || editorState.open) {
+      e.preventDefault();
+      return;
+    }
     e.dataTransfer.setData(INTERNAL_DRAG_MIME, JSON.stringify(item));
     e.dataTransfer.effectAllowed = 'move';
   }
 
   function onFolderDragOver(e: DragEvent, targetKey: string) {
+    if (previewFile || editorState.open) return;
     if (!e.dataTransfer.types.includes(INTERNAL_DRAG_MIME)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
@@ -1007,12 +1024,16 @@ export function DrivePage({
   }
 
   function onFolderDrop(e: DragEvent, targetFolderId: string | null) {
+    if (previewFile || editorState.open) return;
     if (!e.dataTransfer.types.includes(INTERNAL_DRAG_MIME)) return;
     e.preventDefault();
     e.stopPropagation();
     setDropTargetId(null);
     try {
       const item = JSON.parse(e.dataTransfer.getData(INTERNAL_DRAG_MIME)) as InternalDragItem;
+      if (item.parentId !== undefined && (item.parentId ?? null) === (targetFolderId ?? null)) {
+        return;
+      }
       void moveItem(item.kind, item.id, item.name, targetFolderId);
     } catch {
       // ignore malformed drag payload
@@ -1072,6 +1093,7 @@ export function DrivePage({
 
   useEffect(() => {
     setVisibleFileLimit(FILE_PAGE_STEP);
+    setInspectedItem(null);
   }, [folderId, search, sortKey, tab]);
 
   const visibleFiles = useMemo(
@@ -1079,6 +1101,57 @@ export function DrivePage({
     [sortedFiles, visibleFileLimit],
   );
   const hasMoreFiles = sortedFiles.length > visibleFiles.length;
+  const isSplit = prefs.filesLayout === 'split';
+  const dragAllowed = !isSearching && !previewFile && !editorState.open;
+
+  // Navigation clavier ↑ / ↓ / Entrée en mode Volet détails
+  useEffect(() => {
+    if (!isSplit || tab !== 'files' || previewFile || editorState.open) return;
+    const allItems: Array<{ kind: 'folder'; folder: Folder } | { kind: 'file'; file: FileRecord }> = [
+      ...sortedFolders.map((folder) => ({ kind: 'folder' as const, folder })),
+      ...visibleFiles.map((file) => ({ kind: 'file' as const, file })),
+    ];
+    if (allItems.length === 0) return;
+
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+      const curIdx = inspectedItem
+        ? allItems.findIndex((it) =>
+            it.kind === 'folder' && inspectedItem.kind === 'folder'
+              ? it.folder.id === inspectedItem.folder.id
+              : it.kind === 'file' && inspectedItem.kind === 'file'
+                ? it.file.id === inspectedItem.file.id
+                : false,
+          )
+        : -1;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = curIdx < allItems.length - 1 ? curIdx + 1 : 0;
+        setInspectedItem(allItems[next]);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = curIdx > 0 ? curIdx - 1 : allItems.length - 1;
+        setInspectedItem(allItems[prev]);
+      } else if (e.key === 'Enter' && inspectedItem) {
+        e.preventDefault();
+        if (inspectedItem.kind === 'folder') {
+          setSearch('');
+          setFolderId(inspectedItem.folder.id);
+        } else if (getPreviewKind(inspectedItem.file) !== null) {
+          setPreviewFile(inspectedItem.file);
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSplit, tab, previewFile, editorState.open, sortedFolders, visibleFiles, inspectedItem]);
 
   return (
     <div
@@ -1615,6 +1688,8 @@ export function DrivePage({
                 <div className="divide-y divide-slate-800/60">
                   {sortedFolders.map((folder) => {
                     const checked = selectedFolders.has(folder.id);
+                    const inspected =
+                      isSplit && inspectedItem?.kind === 'folder' && inspectedItem.folder.id === folder.id;
                     const folderStyle = getFolderIconStyle(folder.color, prefs.folderColor);
                     const parentPath =
                       isSearching && folder.parentId
@@ -1623,10 +1698,15 @@ export function DrivePage({
                     return (
                       <div
                         key={folder.id}
-                        draggable={!isSearching}
+                        draggable={dragAllowed}
                         onContextMenu={(e) => openFolderMenu(e, folder)}
                         onDragStart={(e) =>
-                          startInternalDrag(e, { kind: 'folder', id: folder.id, name: folder.name })
+                          startInternalDrag(e, {
+                            kind: 'folder',
+                            id: folder.id,
+                            name: folder.name,
+                            parentId: folder.parentId,
+                          })
                         }
                         onDragOver={(e) => onFolderDragOver(e, folder.id)}
                         onDragLeave={() => setDropTargetId(null)}
@@ -1634,9 +1714,11 @@ export function DrivePage({
                         className={`cloud-row group flex items-center justify-between gap-3 px-4 py-3 transition ${
                           dropTargetId === folder.id
                             ? 'bg-sky-500/15 ring-1 ring-inset ring-sky-400'
-                            : checked
-                              ? 'bg-sky-500/10'
-                              : 'hover:bg-slate-800/35'
+                            : inspected
+                              ? 'bg-sky-500/12 ring-1 ring-inset ring-sky-400/50'
+                              : checked
+                                ? 'bg-sky-500/10'
+                                : 'hover:bg-slate-800/35'
                         }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -1660,6 +1742,14 @@ export function DrivePage({
                           <button
                             type="button"
                             onClick={() => {
+                              if (isSplit) {
+                                setInspectedItem({ kind: 'folder', folder });
+                              } else {
+                                setSearch('');
+                                setFolderId(folder.id);
+                              }
+                            }}
+                            onDoubleClick={() => {
                               setSearch('');
                               setFolderId(folder.id);
                             }}
@@ -1767,6 +1857,8 @@ export function DrivePage({
 
                   {visibleFiles.map((file) => {
                     const checked = selectedFiles.has(file.id);
+                    const inspected =
+                      isSplit && inspectedItem?.kind === 'file' && inspectedItem.file.id === file.id;
                     const canPreview = getPreviewKind(file) !== null;
                     const canEdit = isEditableText(file);
                     const locPath =
@@ -1776,19 +1868,37 @@ export function DrivePage({
                     return (
                       <div
                         key={file.id}
-                        draggable={!isSearching}
+                        draggable={dragAllowed}
                         onContextMenu={(e) => openFileMenu(e, file)}
                         onDragStart={(e) =>
-                          startInternalDrag(e, { kind: 'file', id: file.id, name: file.name })
+                          startInternalDrag(e, {
+                            kind: 'file',
+                            id: file.id,
+                            name: file.name,
+                            parentId: file.folderId,
+                          })
                         }
+                        onClick={() => {
+                          if (isSplit) setInspectedItem({ kind: 'file', file });
+                        }}
+                        onDoubleClick={() => {
+                          if (isSplit && canPreview) setPreviewFile(file);
+                        }}
                         className={`cloud-row group flex items-center justify-between gap-3 px-4 py-3 transition ${
-                          checked ? 'bg-sky-500/10' : 'hover:bg-slate-800/35'
+                          inspected
+                            ? 'bg-sky-500/12 ring-1 ring-inset ring-sky-400/50'
+                            : checked
+                              ? 'bg-sky-500/10'
+                              : 'hover:bg-slate-800/35'
                         }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => toggleFileSelect(file.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFileSelect(file.id);
+                            }}
                             aria-label={`Sélectionner ${file.name}`}
                             className={`shrink-0 transition ${
                               checked
@@ -1806,8 +1916,16 @@ export function DrivePage({
                           {prefs.showPreviews !== false && hasThumbnail(file) ? (
                             <button
                               type="button"
-                              onClick={() => {
-                                setInspectedItem({ kind: 'file', file });
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isSplit) {
+                                  setInspectedItem({ kind: 'file', file });
+                                } else {
+                                  setPreviewFile(file);
+                                }
+                              }}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
                                 setPreviewFile(file);
                               }}
                               className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-slate-700/60 bg-slate-950 transition group-hover:scale-105"
@@ -1815,6 +1933,7 @@ export function DrivePage({
                               <img
                                 src={api.thumbUrl(file.id)}
                                 alt=""
+                                draggable={false}
                                 loading="lazy"
                                 className="h-full w-full object-cover"
                               />
@@ -1822,7 +1941,10 @@ export function DrivePage({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setInspectedItem({ kind: 'file', file })}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectedItem({ kind: 'file', file });
+                              }}
                               className="shrink-0"
                             >
                               <FileIconBadge mimeType={file.mimeType} />
@@ -1833,7 +1955,18 @@ export function DrivePage({
                             {canPreview ? (
                               <button
                                 type="button"
-                                onClick={() => setPreviewFile(file)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isSplit) {
+                                    setInspectedItem({ kind: 'file', file });
+                                  } else {
+                                    setPreviewFile(file);
+                                  }
+                                }}
+                                onDoubleClick={(e) => {
+                                  e.stopPropagation();
+                                  setPreviewFile(file);
+                                }}
                                 className="block max-w-full truncate text-left text-sm font-medium text-slate-100 transition hover:text-sky-300"
                               >
                                 {file.name}
@@ -1951,14 +2084,21 @@ export function DrivePage({
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                 {sortedFolders.map((folder) => {
                   const checked = selectedFolders.has(folder.id);
+                  const inspected =
+                    isSplit && inspectedItem?.kind === 'folder' && inspectedItem.folder.id === folder.id;
                   const folderStyle = getFolderIconStyle(folder.color, prefs.folderColor);
                   return (
                     <div
                       key={folder.id}
-                      draggable={!isSearching}
+                      draggable={dragAllowed}
                       onContextMenu={(e) => openFolderMenu(e, folder)}
                       onDragStart={(e) =>
-                        startInternalDrag(e, { kind: 'folder', id: folder.id, name: folder.name })
+                        startInternalDrag(e, {
+                          kind: 'folder',
+                          id: folder.id,
+                          name: folder.name,
+                          parentId: folder.parentId,
+                        })
                       }
                       onDragOver={(e) => onFolderDragOver(e, folder.id)}
                       onDragLeave={() => setDropTargetId(null)}
@@ -1966,9 +2106,11 @@ export function DrivePage({
                       className={`cloud-panel group relative flex flex-col overflow-hidden rounded-2xl border transition hover:-translate-y-0.5 ${
                         dropTargetId === folder.id
                           ? 'border-sky-400 bg-sky-500/15 ring-2 ring-sky-400/50'
-                          : checked
-                            ? 'border-sky-500 ring-1 ring-sky-500/40'
-                            : 'hover:border-slate-600/80'
+                          : inspected
+                            ? 'border-sky-400 ring-2 ring-sky-400/50'
+                            : checked
+                              ? 'border-sky-500 ring-1 ring-sky-500/40'
+                              : 'hover:border-slate-600/80'
                       }`}
                     >
                       <button
@@ -2020,6 +2162,14 @@ export function DrivePage({
                       <button
                         type="button"
                         onClick={() => {
+                          if (isSplit) {
+                            setInspectedItem({ kind: 'folder', folder });
+                          } else {
+                            setSearch('');
+                            setFolderId(folder.id);
+                          }
+                        }}
+                        onDoubleClick={() => {
                           setSearch('');
                           setFolderId(folder.id);
                         }}
@@ -2036,6 +2186,14 @@ export function DrivePage({
                       <button
                         type="button"
                         onClick={() => {
+                          if (isSplit) {
+                            setInspectedItem({ kind: 'folder', folder });
+                          } else {
+                            setSearch('');
+                            setFolderId(folder.id);
+                          }
+                        }}
+                        onDoubleClick={() => {
                           setSearch('');
                           setFolderId(folder.id);
                         }}
@@ -2057,21 +2215,30 @@ export function DrivePage({
 
                 {visibleFiles.map((file) => {
                   const checked = selectedFiles.has(file.id);
+                  const inspected =
+                    isSplit && inspectedItem?.kind === 'file' && inspectedItem.file.id === file.id;
                   const canPreview = getPreviewKind(file) !== null;
                   const isThumb = hasThumbnail(file);
                   const ext = fileExtension(file.name);
                   return (
                     <div
                       key={file.id}
-                      draggable={!isSearching}
+                      draggable={dragAllowed}
                       onContextMenu={(e) => openFileMenu(e, file)}
                       onDragStart={(e) =>
-                        startInternalDrag(e, { kind: 'file', id: file.id, name: file.name })
+                        startInternalDrag(e, {
+                          kind: 'file',
+                          id: file.id,
+                          name: file.name,
+                          parentId: file.folderId,
+                        })
                       }
                       className={`cloud-panel group relative flex flex-col overflow-hidden rounded-2xl border transition hover:-translate-y-0.5 ${
-                        checked
-                          ? 'border-sky-500 ring-1 ring-sky-500/40'
-                          : 'hover:border-slate-600/80'
+                        inspected
+                          ? 'border-sky-400 ring-2 ring-sky-400/50'
+                          : checked
+                            ? 'border-sky-500 ring-1 ring-sky-500/40'
+                            : 'hover:border-slate-600/80'
                       }`}
                     >
                       <button
@@ -2123,17 +2290,24 @@ export function DrivePage({
                       <button
                         type="button"
                         onClick={() => {
-                          setInspectedItem({ kind: 'file', file });
+                          if (isSplit) {
+                            setInspectedItem({ kind: 'file', file });
+                          } else if (canPreview) {
+                            setPreviewFile(file);
+                          }
+                        }}
+                        onDoubleClick={() => {
                           if (canPreview) setPreviewFile(file);
                         }}
                         className={`relative flex aspect-4/3 w-full items-center justify-center overflow-hidden bg-slate-950/45 ${
-                          canPreview ? 'cursor-pointer' : 'cursor-default'
+                          isSplit || canPreview ? 'cursor-pointer' : 'cursor-default'
                         }`}
                       >
                         {prefs.showPreviews !== false && isThumb ? (
                           <img
                             src={api.thumbUrl(file.id)}
                             alt={file.name}
+                            draggable={false}
                             loading="lazy"
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
@@ -2194,11 +2368,12 @@ export function DrivePage({
               </div>
 
               {/* Volet latéral détails / aperçu (3e mise en page : Split) */}
-              {prefs.filesLayout === 'split' && (
+              {isSplit && (
                 <aside className="cloud-panel sticky top-6 w-full shrink-0 space-y-4 rounded-2xl border p-4 xl:w-80">
                   {inspectedItem && inspectedItem.kind === 'file' ? (
                     (() => {
-                      const f = inspectedItem.file;
+                      const f =
+                        files.find((x) => x.id === inspectedItem.file.id) || inspectedItem.file;
                       const canPrev = getPreviewKind(f) !== null;
                       const canEd = isEditableText(f);
                       return (
@@ -2207,21 +2382,48 @@ export function DrivePage({
                             <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                               Détails du fichier
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => setInspectedItem(null)}
-                              className="rounded-lg p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
-                              title="Fermer"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                title={f.starred ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                onClick={() =>
+                                  void toggleStar('file', f.id, Boolean(f.starred), f.name)
+                                }
+                                className={`rounded-lg p-1.5 transition ${
+                                  f.starred
+                                    ? 'bg-amber-500/12 text-amber-400 ring-1 ring-inset ring-amber-400/20'
+                                    : 'text-slate-500 hover:bg-slate-800 hover:text-amber-300'
+                                }`}
+                              >
+                                <Star
+                                  strokeWidth={1.8}
+                                  className={`h-3.5 w-3.5 ${f.starred ? 'fill-amber-400/30' : ''}`}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setInspectedItem(null)}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                                title="Fermer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="flex aspect-4/3 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
+                          <div
+                            onClick={() => {
+                              if (canPrev) setPreviewFile(f);
+                            }}
+                            className={`flex aspect-4/3 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60 ${
+                              canPrev ? 'cursor-pointer' : ''
+                            }`}
+                          >
                             {prefs.showPreviews !== false && hasThumbnail(f) ? (
                               <img
                                 src={api.thumbUrl(f.id)}
                                 alt={f.name}
+                                draggable={false}
                                 className="h-full w-full object-cover"
                               />
                             ) : (
@@ -2280,6 +2482,149 @@ export function DrivePage({
                               <Share2 className="h-3.5 w-3.5 text-sky-400" />
                               <span>Partager</span>
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenameTarget({ kind: 'file', id: f.id, name: f.name });
+                                setRenameValue(f.name);
+                              }}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5 text-slate-400" />
+                              <span>Renommer</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleTrash('file', f.id, f.name)}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Corbeille</span>
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()
+                  ) : inspectedItem && inspectedItem.kind === 'folder' ? (
+                    (() => {
+                      const d =
+                        folders.find((x) => x.id === inspectedItem.folder.id) ||
+                        inspectedItem.folder;
+                      const fStyle = getFolderIconStyle(d.color, prefs.folderColor);
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                              Détails du dossier
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                title={d.starred ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                onClick={() =>
+                                  void toggleStar('folder', d.id, Boolean(d.starred), d.name)
+                                }
+                                className={`rounded-lg p-1.5 transition ${
+                                  d.starred
+                                    ? 'bg-amber-500/12 text-amber-400 ring-1 ring-inset ring-amber-400/20'
+                                    : 'text-slate-500 hover:bg-slate-800 hover:text-amber-300'
+                                }`}
+                              >
+                                <Star
+                                  strokeWidth={1.8}
+                                  className={`h-3.5 w-3.5 ${d.starred ? 'fill-amber-400/30' : ''}`}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setInspectedItem(null)}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                                title="Fermer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div
+                            onClick={() => {
+                              setSearch('');
+                              setFolderId(d.id);
+                            }}
+                            className="flex aspect-4/3 w-full cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-950/60"
+                          >
+                            <div
+                              className="flex h-16 w-16 items-center justify-center rounded-2xl"
+                              style={{ backgroundColor: fStyle.fill }}
+                            >
+                              <FolderIcon className="h-9 w-9" style={fStyle} />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="break-words text-sm font-semibold text-white">
+                              {d.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400">Dossier</div>
+                            <div className="text-[11px] text-slate-500">
+                              Créé le {formatDate(d.createdAt)}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearch('');
+                                setFolderId(d.id);
+                              }}
+                              className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                            >
+                              <FolderOpen className="h-3.5 w-3.5" />
+                              <span>Ouvrir</span>
+                            </button>
+                            <a
+                              href={api.folderArchiveUrl(d.id)}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Archive className="h-3.5 w-3.5 text-amber-400" />
+                              <span>ZIP</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShareTarget({ kind: 'folder', id: d.id, name: d.name })
+                              }
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Share2 className="h-3.5 w-3.5 text-sky-400" />
+                              <span>Partager</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenameTarget({
+                                  kind: 'folder',
+                                  id: d.id,
+                                  name: d.name,
+                                  color: d.color ?? null,
+                                });
+                                setRenameValue(d.name);
+                                setRenameColor(d.color ?? '');
+                              }}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5 text-slate-400" />
+                              <span>Renommer</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleTrash('folder', d.id, d.name)}
+                              className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Mettre à la corbeille</span>
+                            </button>
                           </div>
                         </>
                       );
@@ -2301,7 +2646,8 @@ export function DrivePage({
                         </p>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        Cliquez sur un fichier pour afficher son aperçu et ses détails ici.
+                        1 clic sur un élément affiche ses détails ici. Double-clic (ou Entrée) pour
+                        l&apos;ouvrir.
                       </p>
                     </div>
                   )}
