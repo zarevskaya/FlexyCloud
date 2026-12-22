@@ -1761,73 +1761,6 @@ export function DrivePage({
               </nav>
             </div>
 
-            {/* Barre d'actions groupées (sélection multiple) */}
-            {selectedCount > 0 && (
-              <div className="cloud-modal-in flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/35 bg-sky-500/12 px-4 py-2.5 backdrop-blur-md">
-                <div className="flex items-center gap-3 text-xs font-medium text-sky-200">
-                  <button
-                    type="button"
-                    onClick={toggleSelectAll}
-                    className="flex items-center gap-1.5 text-sky-300 hover:text-white"
-                  >
-                    {allSelected ? (
-                      <CheckSquare className="h-4 w-4" />
-                    ) : (
-                      <Square className="h-4 w-4" />
-                    )}
-                    <span>
-                      {selectedCount} sélectionné{selectedCount > 1 ? 's' : ''}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    className="text-[11px] text-slate-400 hover:text-white"
-                  >
-                    Tout désélectionner
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={batchBusy}
-                    onClick={handleBatchZip}
-                    className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    <Archive className="h-3.5 w-3.5 text-amber-400" />
-                    <span>ZIP</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={batchBusy}
-                    onClick={() =>
-                      setMoveTarget({
-                        kind: 'batch',
-                        id: '',
-                        name: `${selectedCount} élément(s) sélectionné(s)`,
-                        currentParentId: folderId,
-                        forbiddenFolderIds: Array.from(selectedFolders),
-                      })
-                    }
-                    className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    <FolderInput className="h-3.5 w-3.5 text-sky-400" />
-                    <span>Déplacer</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={batchBusy}
-                    onClick={handleBatchTrash}
-                    className="flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-60"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Corbeille</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Transferts en cours */}
             {uploads.length > 0 && (
               <div className="cloud-panel max-h-48 space-y-2 overflow-auto rounded-2xl border p-3.5">
@@ -3351,6 +3284,77 @@ export function DrivePage({
           onApiError={handleApiError}
           onClose={() => setTagsTarget(null)}
         />
+      )}
+
+      {/* Barre d'actions flottante en bas d'écran (sélection multiple, zéro saut de mise en page) */}
+      {tab === 'files' && selectedCount > 0 && (
+        <div
+          role="region"
+          aria-label="Actions sur la sélection"
+          className="cloud-panel cloud-modal-in fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-sky-500/40 bg-slate-900/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md lg:left-[calc(50%+7.5rem)]"
+        >
+          <button
+            type="button"
+            onClick={toggleSelectAll}
+            title={allSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
+            className="flex items-center gap-1.5 rounded-xl px-2 py-1 text-xs font-semibold text-sky-300 transition hover:bg-slate-800 hover:text-white"
+          >
+            {allSelected ? (
+              <CheckSquare className="h-4 w-4" />
+            ) : (
+              <Square className="h-4 w-4" />
+            )}
+            <span>
+              {selectedCount} sélectionné{selectedCount > 1 ? 's' : ''}
+            </span>
+          </button>
+
+          <span className="h-4 w-px bg-slate-700/80" aria-hidden="true" />
+
+          <button
+            type="button"
+            disabled={batchBusy}
+            onClick={handleBatchZip}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:opacity-60"
+          >
+            <Archive className="h-3.5 w-3.5 text-amber-400" />
+            <span>ZIP</span>
+          </button>
+          <button
+            type="button"
+            disabled={batchBusy}
+            onClick={() =>
+              setMoveTarget({
+                kind: 'batch',
+                id: '',
+                name: `${selectedCount} élément(s) sélectionné(s)`,
+                currentParentId: folderId,
+                forbiddenFolderIds: Array.from(selectedFolders),
+              })
+            }
+            className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:opacity-60"
+          >
+            <FolderInput className="h-3.5 w-3.5 text-sky-400" />
+            <span>Déplacer</span>
+          </button>
+          <button
+            type="button"
+            disabled={batchBusy}
+            onClick={handleBatchTrash}
+            className="flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-60"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Corbeille</span>
+          </button>
+          <button
+            type="button"
+            onClick={clearSelection}
+            title="Annuler la sélection"
+            className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       {/* Toast avec bouton Annuler éventuel */}
