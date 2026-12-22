@@ -26,6 +26,7 @@ export function AntivirusSettingsCard({ onNotify, onApiError }: AntivirusAndNoti
   const [data, setData] = useState<AntivirusStatusResponse | null>(null);
   const [cfg, setCfg] = useState<AntivirusConfig>({
     enabled: false,
+    mode: 'local',
     host: 'clamav:3310',
     scanOnUpload: true,
     schedule: 'off',
@@ -36,6 +37,7 @@ export function AntivirusSettingsCard({ onNotify, onApiError }: AntivirusAndNoti
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [updatingDb, setUpdatingDb] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -91,6 +93,44 @@ export function AntivirusSettingsCard({ onNotify, onApiError }: AntivirusAndNoti
     }
   }
 
+  async function handleToggleEnabled(nextEnabled: boolean) {
+    setCfg((c) => ({ ...c, enabled: nextEnabled }));
+    setSaving(true);
+    try {
+      const res = await api.adminUpdateAntivirus({ enabled: nextEnabled, mode: cfg.mode });
+      setData(res);
+      setCfg(res.config);
+      onNotify(
+        'ok',
+        nextEnabled
+          ? cfg.mode === 'local' && !res.signaturesReady
+            ? 'ClamAV activé ! Téléchargement initial des signatures virales en cours…'
+            : 'ClamAV activé.'
+          : 'ClamAV désactivé (0 RAM utilisée).',
+      );
+      if (nextEnabled && cfg.mode === 'local' && !res.signaturesReady) {
+        window.setTimeout(() => void load(), 5000);
+      }
+    } catch (err) {
+      onApiError(err, 'Modification de ClamAV impossible.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateDB() {
+    setUpdatingDb(true);
+    try {
+      await api.adminUpdateAntivirusDB();
+      onNotify('ok', 'Mise à jour des signatures virales lancée en arrière-plan.');
+      window.setTimeout(() => void load(), 4000);
+    } catch (err) {
+      onApiError(err, 'Mise à jour des signatures impossible.');
+    } finally {
+      setUpdatingDb(false);
+    }
+  }
+
   const report = data?.report;
 
   return (
@@ -103,47 +143,104 @@ export function AntivirusSettingsCard({ onNotify, onApiError }: AntivirusAndNoti
           <div>
             <h2 className="text-sm font-semibold text-white">Antivirus ClamAV (Optionnel)</h2>
             <p className="text-[11px] text-slate-400">
-              Désactivé par défaut pour préserver la RAM. Se connecte à un service clamd externe ou
-              au profil Docker <code className="text-slate-300">--profile antivirus</code>.
+              Activation en 1 clic — 0 Mo de RAM au repos. Les signatures sont téléchargées
+              automatiquement à l&apos;activation.
             </p>
           </div>
         </div>
-        <label className="flex items-center gap-2 text-xs font-medium text-slate-200">
-          <span>Activer ClamAV</span>
-          <input
-            type="checkbox"
-            checked={cfg.enabled}
-            onChange={(e) => setCfg((c) => ({ ...c, enabled: e.target.checked }))}
-            className="h-4 w-4 accent-sky-500"
-          />
-        </label>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleToggleEnabled(!cfg.enabled)}
+          className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+            cfg.enabled
+              ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+              : 'border border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
+          }`}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>{cfg.enabled ? 'Activé' : 'Activer ClamAV'}</span>
+        </button>
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
+        {/* Sélecteur de mode : Intégré (1-clic) vs Serveur clamd externe */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-slate-300">Adresse du démon clamd (TCP)</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={cfg.host}
-                onChange={(e) => setCfg((c) => ({ ...c, host: e.target.value }))}
-                placeholder="clamav:3310"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={testing}
-                onClick={() => void handleTest()}
-                className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
-              >
-                <Wifi className="h-3.5 w-3.5 text-sky-400" />
-                <span>{testing ? 'Test…' : 'Tester'}</span>
-              </button>
-            </div>
+            <label className="mb-1 block text-xs text-slate-300">Mode de fonctionnement</label>
+            <select
+              value={cfg.mode}
+              onChange={(e) =>
+                setCfg((c) => ({ ...c, mode: e.target.value as AntivirusConfig['mode'] }))
+              }
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+            >
+              <option value="local">Intégré (1-clic, à la demande — 0 RAM au repos)</option>
+              <option value="clamd">Serveur clamd externe (TCP)</option>
+            </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          {cfg.mode === 'local' ? (
+            <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Base de signatures :</span>
+                <span
+                  className={`font-medium ${
+                    data?.updatingDb
+                      ? 'text-sky-400'
+                      : data?.signaturesReady
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
+                  }`}
+                >
+                  {data?.updatingDb
+                    ? 'Téléchargement en cours…'
+                    : data?.signaturesReady
+                      ? `Prête${data.signaturesUpdated ? ` (${formatDate(data.signaturesUpdated)})` : ''}`
+                      : 'Sera téléchargée à l’activation'}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                <span className="truncate">
+                  {data?.localAvailable ? data.localVersion || 'ClamAV prêt' : 'Moteur ClamAV absent hors Docker'}
+                </span>
+                <button
+                  type="button"
+                  disabled={updatingDb || data?.updatingDb || !data?.localAvailable}
+                  onClick={() => void handleUpdateDB()}
+                  className="shrink-0 font-medium text-sky-400 hover:underline disabled:opacity-50"
+                >
+                  Mettre à jour
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1 block text-xs text-slate-300">Adresse du démon clamd (TCP)</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={cfg.host}
+                  onChange={(e) => setCfg((c) => ({ ...c, host: e.target.value }))}
+                  placeholder="clamav:3310"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={testing}
+                  onClick={() => void handleTest()}
+                  className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Wifi className="h-3.5 w-3.5 text-sky-400" />
+                  <span>{testing ? 'Test…' : 'Tester'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2 sm:col-span-2">
             <div>
               <label className="mb-1 block text-xs text-slate-300">Scans programmés</label>
               <select

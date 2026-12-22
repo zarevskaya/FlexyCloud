@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -17,6 +19,7 @@ import (
 
 type AntivirusConfig struct {
 	Enabled             bool   `json:"enabled"`
+	Mode                string `json:"mode"` // "local" (intégré 1-clic) ou "clamd" (démon TCP externe)
 	Host                string `json:"host"`
 	ScanOnUpload        bool   `json:"scanOnUpload"`
 	Schedule            string `json:"schedule"` // "off", "daily", "weekly"
@@ -48,11 +51,22 @@ type NotifyConfig struct {
 	AlertAntivirus bool   `json:"alertAntivirus"`
 }
 
-var avScanRunning atomic.Bool
+var (
+	avScanRunning atomic.Bool
+	avDBUpdating  atomic.Bool
+)
+
+func (s *Server) clamavDBDir() string {
+	if s.cfg.DataDir != "" {
+		return filepath.Join(s.cfg.DataDir, "clamav")
+	}
+	return filepath.Join(os.TempDir(), "flexycloud-clamav")
+}
 
 func defaultAntivirusConfig() AntivirusConfig {
 	return AntivirusConfig{
 		Enabled:             false,
+		Mode:                "local",
 		Host:                "clamav:3310",
 		ScanOnUpload:        true,
 		Schedule:            "off",
@@ -70,6 +84,9 @@ func (s *Server) loadAntivirusConfig(ctx context.Context) AntivirusConfig {
 	}
 	if raw, ok := settings["antivirus_config"]; ok && strings.TrimSpace(raw) != "" {
 		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	if cfg.Mode != "local" && cfg.Mode != "clamd" {
+		cfg.Mode = "local"
 	}
 	if strings.TrimSpace(cfg.Host) == "" {
 		cfg.Host = "clamav:3310"
@@ -224,7 +241,12 @@ func (s *Server) scanUploadedBlob(ctx context.Context, r *http.Request, u db.Use
 	}
 	defer rc.Close()
 
-	res, err := antivirus.ScanReader(ctx, cfg.Host, rc)
+	var res antivirus.Result
+	if cfg.Mode == "local" {
+		res, err = antivirus.ScanReaderLocal(ctx, s.clamavDBDir(), rc)
+	} else {
+		res, err = antivirus.ScanReader(ctx, cfg.Host, rc)
+	}
 	if err != nil {
 		if s.log != nil {
 			s.log.Warn("scan ClamAV à l'envoi échoué (fichier autorisé par défaut)", "file", fileName, "error", err)
@@ -284,12 +306,6 @@ func (s *Server) executeFullAntivirusScan(ctx context.Context, cfg AntivirusConf
 		Findings:   []AntivirusFinding{},
 	}
 
-	if err := antivirus.Ping(ctx, cfg.Host); err != nil {
-		rep.Error = err.Error()
-		s.saveAntivirusReport(ctx, rep)
-		return
-	}
-
 	files, err := s.repo.ListAllActiveFiles(ctx)
 	if err != nil {
 		rep.Error = "lecture de la liste des fichiers impossible"
@@ -297,25 +313,74 @@ func (s *Server) executeFullAntivirusScan(ctx context.Context, cfg AntivirusConf
 		return
 	}
 
-	for _, f := range files {
-		rc, _, openErr := s.store.Get(ctx, f.StorageKey)
-		if openErr != nil {
-			continue
+	if cfg.Mode == "local" {
+		dbDir := s.clamavDBDir()
+		// Met à jour automatiquement les signatures si absentes ou âgées de plus de 24h
+		lastUpd := antivirus.SignaturesLastUpdated(dbDir)
+		if !antivirus.HasSignatures(dbDir) || (lastUpd > 0 && time.Since(time.Unix(lastUpd, 0)) > 24*time.Hour) {
+			if avDBUpdating.CompareAndSwap(false, true) {
+				_ = antivirus.UpdateSignatures(ctx, dbDir)
+				avDBUpdating.Store(false)
+			}
 		}
-		res, scanErr := antivirus.ScanReader(ctx, cfg.Host, rc)
-		_ = rc.Close()
+
+		pathToFile := make(map[string]db.FileRecord, len(files))
+		paths := make([]string, 0, len(files))
+		if s.cfg.StorageDir != "" {
+			for _, f := range files {
+				if len(f.StorageKey) >= 4 {
+					p := filepath.Join(s.cfg.StorageDir, f.StorageKey[0:2], f.StorageKey[2:4], f.StorageKey)
+					if _, stErr := os.Stat(p); stErr == nil {
+						pathToFile[p] = f
+						paths = append(paths, p)
+					}
+				}
+			}
+		}
+		infectedMap, scanErr := antivirus.ScanFilesBatchLocal(ctx, dbDir, paths)
 		if scanErr != nil {
-			continue
+			rep.Error = scanErr.Error()
+			s.saveAntivirusReport(ctx, rep)
+			return
 		}
-		rep.Scanned++
-		if res.Infected {
-			rep.Infected++
-			rep.Findings = append(rep.Findings, AntivirusFinding{
-				FileID:    f.ID,
-				FileName:  f.Name,
-				Signature: res.Signature,
-				FoundAt:   time.Now().Unix(),
-			})
+		rep.Scanned = len(paths)
+		for p, sig := range infectedMap {
+			if f, ok := pathToFile[p]; ok {
+				rep.Infected++
+				rep.Findings = append(rep.Findings, AntivirusFinding{
+					FileID:    f.ID,
+					FileName:  f.Name,
+					Signature: sig,
+					FoundAt:   time.Now().Unix(),
+				})
+			}
+		}
+	} else {
+		if err := antivirus.Ping(ctx, cfg.Host); err != nil {
+			rep.Error = err.Error()
+			s.saveAntivirusReport(ctx, rep)
+			return
+		}
+		for _, f := range files {
+			rc, _, openErr := s.store.Get(ctx, f.StorageKey)
+			if openErr != nil {
+				continue
+			}
+			res, scanErr := antivirus.ScanReader(ctx, cfg.Host, rc)
+			_ = rc.Close()
+			if scanErr != nil {
+				continue
+			}
+			rep.Scanned++
+			if res.Infected {
+				rep.Infected++
+				rep.Findings = append(rep.Findings, AntivirusFinding{
+					FileID:    f.ID,
+					FileName:  f.Name,
+					Signature: res.Signature,
+					FoundAt:   time.Now().Unix(),
+				})
+			}
 		}
 	}
 
@@ -353,10 +418,17 @@ func (s *Server) executeFullAntivirusScan(ctx context.Context, cfg AntivirusConf
 func (s *Server) handleAdminGetAntivirus(w http.ResponseWriter, r *http.Request) {
 	cfg := s.loadAntivirusConfig(r.Context())
 	rep := s.loadAntivirusReport(r.Context())
+	localAvail, localVer := antivirus.LocalAvailable()
+	dbDir := s.clamavDBDir()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"config":  cfg,
-		"report":  rep,
-		"running": avScanRunning.Load(),
+		"config":            cfg,
+		"report":            rep,
+		"running":           avScanRunning.Load(),
+		"updatingDb":        avDBUpdating.Load(),
+		"localAvailable":    localAvail,
+		"localVersion":      localVer,
+		"signaturesReady":   antivirus.HasSignatures(dbDir),
+		"signaturesUpdated": antivirus.SignaturesLastUpdated(dbDir),
 	})
 }
 
@@ -364,6 +436,7 @@ func (s *Server) handleAdminUpdateAntivirus(w http.ResponseWriter, r *http.Reque
 	cur := s.loadAntivirusConfig(r.Context())
 	var body struct {
 		Enabled             *bool   `json:"enabled"`
+		Mode                *string `json:"mode"`
 		Host                *string `json:"host"`
 		ScanOnUpload        *bool   `json:"scanOnUpload"`
 		Schedule            *string `json:"schedule"`
@@ -377,6 +450,13 @@ func (s *Server) handleAdminUpdateAntivirus(w http.ResponseWriter, r *http.Reque
 	}
 	if body.Enabled != nil {
 		cur.Enabled = *body.Enabled
+	}
+	if body.Mode != nil {
+		if *body.Mode != "local" && *body.Mode != "clamd" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "mode invalide (local ou clamd)"})
+			return
+		}
+		cur.Mode = *body.Mode
 	}
 	if body.Host != nil {
 		h := strings.TrimSpace(*body.Host)
@@ -419,8 +499,41 @@ func (s *Server) handleAdminUpdateAntivirus(w http.ResponseWriter, r *http.Reque
 	}
 	actor := currentUser(r)
 	uid := actor.ID
-	s.audit(r, &uid, actor.Username, "admin.antivirus.update", fmt.Sprintf("enabled=%v host=%s", cur.Enabled, cur.Host), true)
+	s.audit(r, &uid, actor.Username, "admin.antivirus.update", fmt.Sprintf("enabled=%v mode=%s", cur.Enabled, cur.Mode), true)
+
+	// En mode 1-clic intégré : télécharge automatiquement la base de signatures dès l'activation
+	if cur.Enabled && cur.Mode == "local" && !antivirus.HasSignatures(s.clamavDBDir()) {
+		if avDBUpdating.CompareAndSwap(false, true) {
+			dbDir := s.clamavDBDir()
+			go func() {
+				defer avDBUpdating.Store(false)
+				if err := antivirus.UpdateSignatures(context.Background(), dbDir); err != nil && s.log != nil {
+					s.log.Warn("téléchargement initial signatures ClamAV échoué", "error", err)
+				}
+			}()
+		}
+	}
+
 	s.handleAdminGetAntivirus(w, r)
+}
+
+func (s *Server) handleAdminUpdateAntivirusDB(w http.ResponseWriter, r *http.Request) {
+	if avail, _ := antivirus.LocalAvailable(); !avail {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ClamAV intégré non disponible dans cet environnement"})
+		return
+	}
+	if !avDBUpdating.CompareAndSwap(false, true) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "mise à jour des signatures déjà en cours"})
+		return
+	}
+	dbDir := s.clamavDBDir()
+	go func() {
+		defer avDBUpdating.Store(false)
+		if err := antivirus.UpdateSignatures(context.Background(), dbDir); err != nil && s.log != nil {
+			s.log.Warn("mise à jour signatures ClamAV échouée", "error", err)
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]any{"updating": true})
 }
 
 func (s *Server) handleAdminTestAntivirus(w http.ResponseWriter, r *http.Request) {

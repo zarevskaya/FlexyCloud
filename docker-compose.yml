@@ -24,13 +24,14 @@ services:
       - ./data:/data
     read_only: true
     tmpfs:
-      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     pids_limit: 256
-    mem_limit: 512m
+    # Plafond RAM : ~30 Mo au repos ; jusqu'à ~1.5 Go temporairement pendant un scan ClamAV intégré
+    mem_limit: 2g
     healthcheck:
       test: ["CMD", "/usr/local/bin/cloud", "-healthcheck"]
       interval: 30s

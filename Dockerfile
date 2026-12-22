@@ -23,13 +23,13 @@ ARG TARGETOS
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/cloud ./cmd/server
 
-# Étape 3 : Image finale minimale et non-root
+# Étape 3 : Image finale minimale et non-root (avec ClamAV CLI optionnel, 0 RAM au repos)
 FROM alpine:3.23
 RUN apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata \
+ && apk add --no-cache ca-certificates tzdata clamav \
  && addgroup -g 1000 -S cloud \
  && adduser -u 1000 -S cloud -G cloud \
- && mkdir -p /data/storage \
+ && mkdir -p /data/storage /data/clamav \
  && chown -R 1000:1000 /data
 
 COPY --from=go-builder /out/cloud /usr/local/bin/cloud

@@ -47,6 +47,7 @@ export interface ConfigRestoreSummary {
 
 export interface AntivirusConfig {
   enabled: boolean;
+  mode: 'local' | 'clamd';
   host: string;
   scanOnUpload: boolean;
   schedule: 'off' | 'daily' | 'weekly';
@@ -72,6 +73,11 @@ export interface AntivirusStatusResponse {
     findings: AntivirusFinding[];
   };
   running: boolean;
+  updatingDb: boolean;
+  localAvailable: boolean;
+  localVersion: string;
+  signaturesReady: boolean;
+  signaturesUpdated: number;
 }
 
 export interface NotifyConfigView {
@@ -1075,6 +1081,12 @@ export const api = {
 
   adminTriggerAntivirusScan(): Promise<{ started: boolean }> {
     return request<{ started: boolean }>('/api/v1/admin/antivirus/scan', {
+      method: 'POST',
+    });
+  },
+
+  adminUpdateAntivirusDB(): Promise<{ updating: boolean }> {
+    return request<{ updating: boolean }>('/api/v1/admin/antivirus/update-db', {
       method: 'POST',
     });
   },

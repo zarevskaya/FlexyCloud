@@ -165,6 +165,7 @@ func (s *Server) routes() {
 	s.mux.Handle("PATCH /api/v1/admin/antivirus", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminUpdateAntivirus))))
 	s.mux.Handle("POST /api/v1/admin/antivirus/test", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminTestAntivirus))))
 	s.mux.Handle("POST /api/v1/admin/antivirus/scan", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminTriggerAntivirusScan))))
+	s.mux.Handle("POST /api/v1/admin/antivirus/update-db", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminUpdateAntivirusDB))))
 	s.mux.Handle("GET /api/v1/admin/notifications", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminGetNotifications))))
 	s.mux.Handle("PATCH /api/v1/admin/notifications", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminUpdateNotifications))))
 	s.mux.Handle("POST /api/v1/admin/notifications/test", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminTestNotification))))
