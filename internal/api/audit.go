@@ -69,37 +69,61 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"scope":              scope,
 		"entries":            entries,
-		"trashRetentionDays": s.cfg.TrashRetentionDays,
+		"trashRetentionDays": s.defaultTrashRetentionDays(r.Context()),
 	})
 }
 
-// RunMaintenance purge automatiquement la corbeille expirée (TRASH_RETENTION_DAYS) et élague les anciens logs d'audit (> 90 jours).
+// RunMaintenance purge automatiquement la corbeille expirée selon les préférences de chaque utilisateur
+// (ou TRASH_RETENTION_DAYS par défaut) et élague les anciens logs d'audit (> 90 jours).
 func (s *Server) RunMaintenance(ctx context.Context) (purgedBlobs int) {
 	now := time.Now()
-	if s.cfg.TrashRetentionDays > 0 {
-		cutoff := now.Add(-time.Duration(s.cfg.TrashRetentionDays) * 24 * time.Hour).Unix()
-		keys, err := s.repo.PurgeExpiredTrash(ctx, cutoff)
-		if err != nil {
-			if s.log != nil {
-				s.log.Warn("purge auto corbeille échouée", "error", err)
+	defaultDays := s.defaultTrashRetentionDays(ctx)
+
+	if users, err := s.repo.ListUsersAdmin(ctx); err == nil && len(users) > 0 {
+		for _, uSummary := range users {
+			u, err := s.repo.GetUserByID(ctx, uSummary.ID)
+			if err != nil {
+				continue
 			}
-		} else if len(keys) > 0 {
-			for _, k := range keys {
-				if err := s.store.Delete(ctx, k); err != nil && s.log != nil {
-					s.log.Warn("suppression blob purge auto échouée", "key", k, "error", err)
-				}
-				if s.thumbs != nil {
-					s.thumbs.Delete(k)
-				}
+			prefs := parseUserPreferences(u)
+			if !prefs.TrashAutoEmpty {
+				continue
 			}
-			purgedBlobs = len(keys)
+			days := prefs.TrashRetentionDays
+			if days <= 0 {
+				days = defaultDays
+			}
+			if days <= 0 {
+				continue
+			}
+			cutoff := now.Add(-time.Duration(days) * 24 * time.Hour).Unix()
+			keys, err := s.repo.PurgeExpiredTrashForUser(ctx, u.ID, cutoff)
+			if err != nil {
+				if s.log != nil {
+					s.log.Warn("purge auto corbeille échouée", "user", u.Username, "error", err)
+				}
+				continue
+			}
+			if len(keys) > 0 {
+				for _, k := range keys {
+					if err := s.store.Delete(ctx, k); err != nil && s.log != nil {
+						s.log.Warn("suppression blob purge auto échouée", "key", k, "error", err)
+					}
+					if s.thumbs != nil {
+						s.thumbs.Delete(k)
+					}
+				}
+				purgedBlobs += len(keys)
+			}
+		}
+		if purgedBlobs > 0 {
 			if s.log != nil {
-				s.log.Info("purge auto corbeille effectuée", "blobs", len(keys), "retentionDays", s.cfg.TrashRetentionDays)
+				s.log.Info("purge auto corbeille effectuée", "blobs", purgedBlobs)
 			}
 			_ = s.repo.RecordAudit(ctx, db.AuditEntry{
 				Username: "système",
 				Action:   "trash.auto_purge",
-				Target:   strconv.Itoa(len(keys)) + " fichier(s) expiré(s)",
+				Target:   strconv.Itoa(purgedBlobs) + " fichier(s) expiré(s)",
 				OK:       true,
 			})
 		}
@@ -109,5 +133,6 @@ func (s *Server) RunMaintenance(ctx context.Context) (purgedBlobs int) {
 	if err := s.repo.PruneOldAuditLogs(ctx, auditCutoff); err != nil && s.log != nil {
 		s.log.Warn("élagage journal audit échoué", "error", err)
 	}
+	s.RunScheduledAntivirusScan(ctx)
 	return purgedBlobs
 }

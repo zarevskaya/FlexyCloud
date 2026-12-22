@@ -561,7 +561,8 @@ func (s *Server) handleSFTPUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+10<<20)
+	maxUp := s.maxUploadBytes(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, maxUp+10<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "flux multipart requis"})
@@ -591,7 +592,7 @@ func (s *Server) handleSFTPUpload(w http.ResponseWriter, r *http.Request) {
 		if dirPath != "" {
 			target = dirPath + "/" + name
 		}
-		if _, err := cli.PutStream(target, part, s.cfg.MaxUploadBytes); err != nil {
+		if _, err := cli.PutStream(target, part, maxUp); err != nil {
 			_ = part.Close()
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "envoi SFTP échoué : " + err.Error()})
 			return

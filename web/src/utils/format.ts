@@ -11,6 +11,11 @@ export function formatBytes(bytes: number): string {
   return `${val >= 10 ? val.toFixed(1) : val.toFixed(2)} ${units[i]}`;
 }
 
+export function formatSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '';
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
 export function formatDate(unixSeconds: number): string {
   if (!unixSeconds) return '—';
   const d = new Date(unixSeconds * 1000);

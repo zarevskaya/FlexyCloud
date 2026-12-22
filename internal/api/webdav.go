@@ -557,7 +557,8 @@ func (s *Server) davPut(w http.ResponseWriter, r *http.Request, u db.User, segs 
 		}
 	}
 
-	limited := http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes)
+	maxUp := s.maxUploadBytes(r.Context())
+	limited := http.MaxBytesReader(w, r.Body, maxUp)
 	sniffBuf := make([]byte, 512)
 	nSniff, readErr := io.ReadFull(limited, sniffBuf)
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
@@ -585,7 +586,7 @@ func (s *Server) davPut(w http.ResponseWriter, r *http.Request, u db.User, segs 
 
 	newKey := uuid.NewString()
 	combined := io.MultiReader(bytes.NewReader(sniff), limited)
-	putRes, err := s.store.Put(r.Context(), newKey, combined, s.cfg.MaxUploadBytes)
+	putRes, err := s.store.Put(r.Context(), newKey, combined, maxUp)
 	if err != nil {
 		_ = s.store.Delete(r.Context(), newKey)
 		var maxErr *http.MaxBytesError
@@ -921,7 +922,7 @@ func (s *Server) copySingleFile(ctx context.Context, u db.User, src db.FileRecor
 	defer rc.Close()
 
 	newKey := uuid.NewString()
-	putRes, err := s.store.Put(ctx, newKey, rc, s.cfg.MaxUploadBytes)
+	putRes, err := s.store.Put(ctx, newKey, rc, s.maxUploadBytes(ctx))
 	if err != nil {
 		_ = s.store.Delete(ctx, newKey)
 		return err

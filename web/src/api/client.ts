@@ -30,7 +30,60 @@ export interface FileRecord {
   deletedAt?: number | null;
 }
 
+export interface InstanceLimits {
+  maxUploadMB: number;
+  envMaxUploadMB: number;
+  defaultTrashRetentionDays: number;
+  envTrashRetentionDays: number;
+}
+
+export interface ConfigRestoreSummary {
+  settingsRestored: number;
+  usersRestored: number;
+  s3Restored: number;
+  sftpRestored: number;
+  webdavRestored: number;
+}
+
+export interface AntivirusConfig {
+  enabled: boolean;
+  host: string;
+  scanOnUpload: boolean;
+  schedule: 'off' | 'daily' | 'weekly';
+  scheduleHour: number;
+  notifyOnThreat: boolean;
+  notifyOnScanSummary: boolean;
+}
+
+export interface AntivirusFinding {
+  fileId: string;
+  fileName: string;
+  signature: string;
+  foundAt: number;
+}
+
+export interface AntivirusStatusResponse {
+  config: AntivirusConfig;
+  report: {
+    lastScanAt: number;
+    scanned: number;
+    infected: number;
+    error?: string;
+    findings: AntivirusFinding[];
+  };
+  running: boolean;
+}
+
+export interface NotifyConfigView {
+  enabled: boolean;
+  channel: 'webhook' | 'gotify' | 'ntfy' | 'discord';
+  url: string;
+  hasToken: boolean;
+  alertAntivirus: boolean;
+}
+
 export interface AuthStatus {
+  version?: string;
   setup: boolean;
   loggedIn: boolean;
   user: User | null;
@@ -93,6 +146,9 @@ export type DarkAmbiance = 'graphite' | 'nuit' | 'moka' | 'noir';
 
 export type ProgressFx = 'aucun' | 'shimmer' | 'pulse' | 'rayures' | 'flux' | 'neon';
 
+export type FilesLayout = 'centered' | 'full' | 'split';
+export type FilesClickBehavior = 'resume' | 'root';
+
 export interface UserPreferences {
   theme: 'dark' | 'midnight' | 'light' | 'system';
   ambiance: DarkAmbiance;
@@ -101,6 +157,11 @@ export interface UserPreferences {
   surfaceTint: SurfaceTint;
   density: 'comfortable' | 'compact';
   defaultView: 'list' | 'grid';
+  filesLayout: FilesLayout;
+  filesClickBehavior: FilesClickBehavior;
+  showPreviews: boolean;
+  trashAutoEmpty: boolean;
+  trashRetentionDays: number;
   startTab: 'dashboard' | 'files' | 'favorites' | 'shares' | 'trash';
   background: BackgroundPreset;
   animation: AnimationPreset;
@@ -611,6 +672,17 @@ export const api = {
     });
   },
 
+  setupRestore(
+    code: string,
+    passphrase: string,
+    backup: string,
+  ): Promise<{ user: User; summary: ConfigRestoreSummary }> {
+    return request<{ user: User; summary: ConfigRestoreSummary }>('/api/v1/auth/setup/restore', {
+      method: 'POST',
+      body: JSON.stringify({ code, passphrase, backup }),
+    });
+  },
+
   login(username: string, password: string, otp?: string): Promise<{ user: User }> {
     return request<{ user: User }>('/api/v1/auth/login', {
       method: 'POST',
@@ -931,6 +1003,103 @@ export const api = {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10000);
     return filename;
+  },
+
+  async adminExportConfigBackup(passphrase: string): Promise<string> {
+    const res = await fetch('/api/v1/admin/backup/config', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passphrase }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new ApiError(res.status, data?.error ?? `Erreur HTTP ${res.status}`);
+    }
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename="([^"]+)"/);
+    const filename = m ? m[1] : 'flexycloud-config.fcbackup';
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return filename;
+  },
+
+  adminRestoreConfigBackup(
+    passphrase: string,
+    backup: string,
+  ): Promise<{ restored: boolean; summary: ConfigRestoreSummary }> {
+    return request<{ restored: boolean; summary: ConfigRestoreSummary }>('/api/v1/admin/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify({ passphrase, backup }),
+    });
+  },
+
+  adminGetLimits(): Promise<InstanceLimits> {
+    return request<InstanceLimits>('/api/v1/admin/limits');
+  },
+
+  adminUpdateLimits(patch: {
+    maxUploadMB?: number;
+    defaultTrashRetentionDays?: number;
+  }): Promise<InstanceLimits> {
+    return request<InstanceLimits>('/api/v1/admin/limits', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  adminGetAntivirus(): Promise<AntivirusStatusResponse> {
+    return request<AntivirusStatusResponse>('/api/v1/admin/antivirus');
+  },
+
+  adminUpdateAntivirus(patch: Partial<AntivirusConfig>): Promise<AntivirusStatusResponse> {
+    return request<AntivirusStatusResponse>('/api/v1/admin/antivirus', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  adminTestAntivirus(host?: string): Promise<{ ok: boolean; version: string }> {
+    return request<{ ok: boolean; version: string }>('/api/v1/admin/antivirus/test', {
+      method: 'POST',
+      body: JSON.stringify(host ? { host } : {}),
+    });
+  },
+
+  adminTriggerAntivirusScan(): Promise<{ started: boolean }> {
+    return request<{ started: boolean }>('/api/v1/admin/antivirus/scan', {
+      method: 'POST',
+    });
+  },
+
+  adminGetNotifications(): Promise<NotifyConfigView> {
+    return request<NotifyConfigView>('/api/v1/admin/notifications');
+  },
+
+  adminUpdateNotifications(patch: {
+    enabled?: boolean;
+    channel?: NotifyConfigView['channel'];
+    url?: string;
+    token?: string;
+    alertAntivirus?: boolean;
+  }): Promise<NotifyConfigView> {
+    return request<NotifyConfigView>('/api/v1/admin/notifications', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  adminTestNotification(): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>('/api/v1/admin/notifications/test', {
+      method: 'POST',
+    });
   },
 
   totpSetup(password: string): Promise<{ secret: string; otpauthUrl: string }> {
@@ -1360,7 +1529,7 @@ export const api = {
   uploadFile(
     file: File,
     folderId: string | null,
-    onProgress?: (percent: number) => void,
+    onProgress?: (percent: number, bytesPerSec?: number) => void,
   ): Promise<FileRecord> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -1368,9 +1537,24 @@ export const api = {
       xhr.open('POST', `/api/v1/files${qs}`);
       xhr.withCredentials = true;
 
+      const startTime = performance.now();
+      let lastTime = startTime;
+      let lastLoaded = 0;
+      let smoothSpeed = 0;
+
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable && onProgress) {
-          onProgress(Math.round((ev.loaded / ev.total) * 100));
+          const now = performance.now();
+          const dt = (now - lastTime) / 1000;
+          if (dt >= 0.15) {
+            const inst = (ev.loaded - lastLoaded) / dt;
+            smoothSpeed = smoothSpeed > 0 ? smoothSpeed * 0.65 + inst * 0.35 : inst;
+            lastTime = now;
+            lastLoaded = ev.loaded;
+          } else if (smoothSpeed === 0 && now > startTime) {
+            smoothSpeed = ev.loaded / ((now - startTime) / 1000);
+          }
+          onProgress(Math.round((ev.loaded / ev.total) * 100), smoothSpeed);
         }
       };
 

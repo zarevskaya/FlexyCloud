@@ -26,6 +26,7 @@ interface FavoritesViewProps {
   files: FileRecord[];
   paths: Record<string, string>;
   folderColorPref: UserPreferences['folderColor'];
+  showPreviews: boolean;
   onOpenFolder: (folderId: string | null) => void;
   onPreviewFile: (file: FileRecord) => void;
   onEditFile: (file: FileRecord) => void;
@@ -41,6 +42,7 @@ export function FavoritesView({
   files,
   paths,
   folderColorPref,
+  showPreviews,
   onOpenFolder,
   onPreviewFile,
   onEditFile,
@@ -51,16 +53,18 @@ export function FavoritesView({
   return (
     <>
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="flex items-center gap-2 text-base font-semibold text-white">
-            <Star className="h-4.5 w-4.5 fill-amber-400 text-amber-400" />
-            <span>Favoris</span>
-          </h1>
-          <p className="text-xs text-slate-400">
-            {starredCount === 0
-              ? 'Épinglez vos fichiers et dossiers importants pour les retrouver en un clic.'
-              : `${starredCount} élément${starredCount > 1 ? 's' : ''} épinglé${starredCount > 1 ? 's' : ''}`}
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-inset ring-amber-400/20">
+            <Star strokeWidth={1.8} className="h-4.5 w-4.5 fill-amber-400/25" />
+          </div>
+          <div>
+            <h1 className="text-base font-semibold text-white">Favoris</h1>
+            <p className="text-xs text-slate-400">
+              {starredCount === 0
+                ? 'Épinglez vos fichiers et dossiers importants pour les retrouver en un clic.'
+                : `${starredCount} élément${starredCount > 1 ? 's' : ''} épinglé${starredCount > 1 ? 's' : ''}`}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -132,9 +136,9 @@ export function FavoritesView({
                       type="button"
                       title="Retirer des favoris"
                       onClick={() => onToggleStar('folder', folder.id, true, folder.name)}
-                      className="rounded-lg p-2 text-amber-400 transition hover:bg-amber-500/12"
+                      className="rounded-lg bg-amber-500/12 p-2 text-amber-400 ring-1 ring-inset ring-amber-400/20 transition hover:bg-amber-500/20"
                     >
-                      <Star className="h-4 w-4 fill-amber-400" />
+                      <Star strokeWidth={1.8} className="h-4 w-4 fill-amber-400/30" />
                     </button>
                     <button
                       type="button"
@@ -160,7 +164,7 @@ export function FavoritesView({
                   className="cloud-row group flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-slate-800/35"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    {hasThumbnail(file) ? (
+                    {showPreviews && hasThumbnail(file) ? (
                       <button
                         type="button"
                         onClick={() => onPreviewFile(file)}
@@ -214,9 +218,9 @@ export function FavoritesView({
                       type="button"
                       title="Retirer des favoris"
                       onClick={() => onToggleStar('file', file.id, true, file.name)}
-                      className="rounded-lg p-2 text-amber-400 transition hover:bg-amber-500/12"
+                      className="rounded-lg bg-amber-500/12 p-2 text-amber-400 ring-1 ring-inset ring-amber-400/20 transition hover:bg-amber-500/20"
                     >
-                      <Star className="h-4 w-4 fill-amber-400" />
+                      <Star strokeWidth={1.8} className="h-4 w-4 fill-amber-400/30" />
                     </button>
                     {canEdit && (
                       <button

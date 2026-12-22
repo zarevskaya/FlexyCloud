@@ -42,3 +42,23 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # Antivirus ClamAV optionnel (ne démarre pas par défaut pour préserver la RAM).
+  # Pour l'activer : docker compose --profile antivirus up -d
+  # Puis activez ClamAV dans Paramètres → Services → Antivirus (hôte : clamav:3310).
+  clamav:
+    image: clamav/clamav-debian:stable
+    container_name: flexycloud-clamav
+    profiles: ["antivirus"]
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    mem_limit: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+volumes:
+  clamav_db:

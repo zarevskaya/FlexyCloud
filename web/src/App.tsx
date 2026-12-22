@@ -47,6 +47,7 @@ export default function App() {
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadCachedPreferences());
   const [branding, setBranding] = useState<Branding>(DEFAULT_BRANDING);
+  const [appVersion, setAppVersion] = useState<string>('1.1.0');
   const [wallpaperVersion, setWallpaperVersion] = useState<number>(() => Date.now());
 
   const handlePrefsChange = useCallback((next: UserPreferences) => {
@@ -87,6 +88,7 @@ export default function App() {
       .getAuthStatus()
       .then((st) => {
         if (!active) return;
+        if (st.version) setAppVersion(st.version);
         if (st.branding) handleBrandingChange(st.branding);
         if (st.setup) {
           setView({ kind: 'setup' });
@@ -184,6 +186,7 @@ export default function App() {
           user={view.user}
           prefs={prefs}
           branding={branding}
+          appVersion={appVersion}
           onPrefsChange={handlePrefsChange}
           onWallpaperChanged={() => setWallpaperVersion(Date.now())}
           onBrandingChange={handleBrandingChange}

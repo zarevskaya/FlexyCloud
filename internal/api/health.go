@@ -15,6 +15,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if !dbOK || !stOK {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"status":  "degraded",
+			"version": AppVersion,
 			"db":      dbOK,
 			"storage": stOK,
 		})
@@ -22,6 +23,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
+		"version": AppVersion,
 		"db":      true,
 		"storage": true,
 	})

@@ -55,7 +55,7 @@ import {
 import { ContextMenu, ContextMenuItem } from '../components/ContextMenu';
 import { DriveSidebar, DriveTabMode } from '../components/DriveSidebar';
 import { FileIconBadge } from '../components/FileIconBadge';
-import { formatBytes, formatDate } from '../utils/format';
+import { formatBytes, formatDate, formatSpeed } from '../utils/format';
 import { FOLDER_COLOR_OPTIONS, getFolderIconStyle } from '../utils/theme';
 import {
   collectDroppedEntries,
@@ -106,6 +106,7 @@ interface DrivePageProps {
   user: User;
   prefs: UserPreferences;
   branding: Branding;
+  appVersion: string;
   onPrefsChange: (next: UserPreferences) => void;
   onWallpaperChanged: () => void;
   onBrandingChange: (next: Branding) => void;
@@ -118,6 +119,7 @@ interface UploadItem {
   id: string;
   name: string;
   progress: number;
+  speedBps?: number;
   error?: string;
 }
 
@@ -167,6 +169,7 @@ export function DrivePage({
   user,
   prefs,
   branding,
+  appVersion,
   onPrefsChange,
   onWallpaperChanged,
   onBrandingChange,
@@ -228,6 +231,9 @@ export function DrivePage({
 
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [inspectedItem, setInspectedItem] = useState<
+    { kind: 'file'; file: FileRecord } | { kind: 'folder'; folder: Folder } | null
+  >(null);
 
   // Menu contextuel clic-droit / bouton ⋯
   const [ctxMenu, setCtxMenu] = useState<{
@@ -584,9 +590,9 @@ export function DrivePage({
             }
           }
 
-          await api.uploadFile(entry.file, targetFolder, (pct) => {
+          await api.uploadFile(entry.file, targetFolder, (pct, speedBps) => {
             setUploads((prev) =>
-              prev.map((u) => (u.id === uid ? { ...u, progress: pct } : u)),
+              prev.map((u) => (u.id === uid ? { ...u, progress: pct, speedBps } : u)),
             );
           });
           uploadedCount++;
@@ -1133,6 +1139,7 @@ export function DrivePage({
       <DriveSidebar
         user={user}
         branding={branding}
+        appVersion={appVersion}
         tab={tab}
         starredCount={starredCount}
         trashCount={trashCount}
@@ -1146,7 +1153,13 @@ export function DrivePage({
         activeSftpId={activeSftpId}
         webdavMounts={webdavMounts}
         activeWebdavId={activeWebdavId}
-        onSelectTab={setTab}
+        onSelectTab={(nextTab) => {
+          if (nextTab === 'files' && prefs.filesClickBehavior === 'root') {
+            setFolderId(null);
+            setSearch('');
+          }
+          setTab(nextTab);
+        }}
         onSelectS3={(id) => {
           setActiveMountId(id);
           setTab('s3');
@@ -1180,7 +1193,13 @@ export function DrivePage({
       />
 
       {/* ---------- ZONE PRINCIPALE ---------- */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+      <main
+        className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-6 ${
+          tab === 'files' && (prefs.filesLayout === 'full' || prefs.filesLayout === 'split')
+            ? 'max-w-none'
+            : 'max-w-6xl'
+        }`}
+      >
         {tab === 'dashboard' ? (
           <Suspense fallback={<ViewFallback />}>
             <DashboardView
@@ -1237,92 +1256,138 @@ export function DrivePage({
           </Suspense>
         ) : tab === 'files' ? (
           <>
-            {/* Barre d'outils (ligne 1, alignée à gauche) + Fil d'Ariane dédié (ligne 2, pleine largeur) */}
+            {/* Barre d'outils unifiée & élégante (actions + recherche + tri + vue liste/grille) + Fil d'Ariane */}
             <div className="space-y-2.5">
-              {/* Ligne 1 : Recherche + Tri + Mode d'affichage à gauche */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 sm:w-64 sm:flex-none">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Rechercher…"
-                    className="cloud-panel w-full rounded-xl border py-2 pr-8 pl-8 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
-                  />
-                  {search ? (
-                    <button
-                      type="button"
-                      onClick={() => setSearch('')}
-                      title="Effacer"
-                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-500 hover:text-slate-200"
+              <div className="cloud-panel flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border p-2.5">
+                {/* Groupe actions principales */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 shadow-xs transition hover:bg-sky-400"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Importer</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Nouveau dossier"
+                    onClick={() => {
+                      setNewFolderName('');
+                      setNewFolderColor('');
+                      setShowNewFolder(true);
+                    }}
+                    className="flex items-center gap-1.5 rounded-xl border border-slate-700/70 bg-slate-950/45 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-500/40 hover:bg-slate-800/70"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 text-sky-400" />
+                    <span className="hidden sm:inline">Nouveau dossier</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Nouvelle note / fichier texte ou Markdown"
+                    onClick={() => setEditorState({ open: true, file: null })}
+                    className="flex items-center gap-1.5 rounded-xl border border-slate-700/70 bg-slate-950/45 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-500/40 hover:bg-slate-800/70"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5 text-amber-400" />
+                    <span className="hidden sm:inline">Nouvelle note</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Importer un dossier complet"
+                    onClick={() => folderInputRef.current?.click()}
+                    className="flex items-center gap-1.5 rounded-xl border border-slate-700/70 bg-slate-950/45 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-slate-800/70"
+                  >
+                    <FolderUp className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="hidden md:inline">Importer dossier</span>
+                  </button>
+                  {folderId && !isSearching && (
+                    <a
+                      href={api.folderArchiveUrl(folderId)}
+                      title="Télécharger ce dossier en ZIP"
+                      className="flex items-center gap-1.5 rounded-xl border border-slate-700/70 bg-slate-950/45 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800/70"
                     >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-700/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 sm:inline">
-                      /
-                    </kbd>
+                      <Archive className="h-3.5 w-3.5 text-amber-400" />
+                      <span className="hidden sm:inline">ZIP</span>
+                    </a>
                   )}
                 </div>
 
-                {/* Tri compact */}
-                <div className="cloud-panel flex items-center rounded-xl border p-0.5 text-[11px]">
-                  {(['name', 'date', 'size'] as SortKey[]).map((key) => (
+                {/* Groupe recherche + tri + bascule Liste / Grille */}
+                <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
+                  <div className="relative min-w-[160px] flex-1 sm:w-52 sm:flex-none">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Rechercher…"
+                      className="w-full rounded-xl border border-slate-700/70 bg-slate-950/50 py-1.5 pr-7 pl-8 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    {search ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearch('')}
+                        title="Effacer"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-500 hover:text-slate-200"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : (
+                      <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-slate-700/80 px-1 py-0.5 font-mono text-[9px] text-slate-500 sm:inline">
+                        /
+                      </kbd>
+                    )}
+                  </div>
+
+                  {/* Tri compact */}
+                  <div className="flex items-center rounded-xl border border-slate-700/70 bg-slate-950/50 p-0.5 text-[11px]">
+                    {(['name', 'date', 'size'] as SortKey[]).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => changeSortKey(key)}
+                        className={`rounded-lg px-2 py-1 transition ${
+                          sortKey === key
+                            ? 'bg-slate-800 font-medium text-white shadow-xs'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {key === 'name' ? 'Nom' : key === 'date' ? 'Date' : 'Taille'}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Bascule Liste / Grille réunie dans la barre */}
+                  <div className="flex items-center rounded-xl border border-slate-700/70 bg-slate-950/50 p-0.5">
                     <button
-                      key={key}
                       type="button"
-                      onClick={() => changeSortKey(key)}
-                      className={`rounded-lg px-2.5 py-1.5 transition ${
-                        sortKey === key
-                          ? 'bg-slate-800 font-medium text-white'
+                      title="Vue liste"
+                      onClick={() => changeViewMode('list')}
+                      className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                        viewMode === 'list'
+                          ? 'bg-sky-500/20 text-sky-300 shadow-xs'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      {key === 'name' ? 'Nom' : key === 'date' ? 'Date' : 'Taille'}
+                      <List className="h-3.5 w-3.5" />
+                      <span className="hidden xl:inline">Liste</span>
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      title="Vue grille / galerie"
+                      onClick={() => changeViewMode('grid')}
+                      className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                        viewMode === 'grid'
+                          ? 'bg-sky-500/20 text-sky-300 shadow-xs'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      <span className="hidden xl:inline">Grille</span>
+                    </button>
+                  </div>
                 </div>
-
-                {/* Bascule Liste / Grille */}
-                <div className="cloud-panel flex items-center rounded-xl border p-0.5">
-                  <button
-                    type="button"
-                    title="Vue liste"
-                    onClick={() => changeViewMode('list')}
-                    className={`rounded-lg p-1.5 transition ${
-                      viewMode === 'list'
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <List className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Vue grille / galerie"
-                    onClick={() => changeViewMode('grid')}
-                    className={`rounded-lg p-1.5 transition ${
-                      viewMode === 'grid'
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <LayoutGrid className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {folderId && !isSearching && (
-                  <a
-                    href={api.folderArchiveUrl(folderId)}
-                    title="Télécharger ce dossier en ZIP"
-                    className="cloud-panel flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800/70 sm:ml-auto"
-                  >
-                    <Archive className="h-3.5 w-3.5 text-amber-400" />
-                    <span className="hidden sm:inline">ZIP</span>
-                  </a>
-                )}
               </div>
 
               {/* Ligne 2 : Fil d'Ariane dédié, propre et cliquable */}
@@ -1385,47 +1450,6 @@ export function DrivePage({
                   </div>
                 )}
               </nav>
-            </div>
-
-            {/* Actions mobiles (< lg) */}
-            <div className="flex items-center gap-2 lg:hidden">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950"
-              >
-                <Upload className="h-4 w-4" />
-                <span>Importer</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNewFolderName('');
-                  setNewFolderColor('');
-                  setShowNewFolder(true);
-                }}
-                className="cloud-panel flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium text-slate-200"
-              >
-                <FolderPlus className="h-4 w-4 text-sky-400" />
-                <span>Dossier</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditorState({ open: true, file: null })}
-                title="Nouvelle note / fichier texte"
-                className="cloud-panel flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium text-slate-200"
-              >
-                <FilePlus2 className="h-4 w-4 text-amber-400" />
-                <span>Note</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => folderInputRef.current?.click()}
-                title="Importer un dossier complet"
-                className="cloud-panel flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium text-slate-200"
-              >
-                <FolderUp className="h-4 w-4 text-emerald-400" />
-              </button>
             </div>
 
             {/* Barre d'actions groupées (sélection multiple) */}
@@ -1512,7 +1536,14 @@ export function DrivePage({
                           <X className="h-3.5 w-3.5" />
                         </button>
                       ) : (
-                        <span className="font-mono text-sky-400">{u.progress}%</span>
+                        <span className="flex shrink-0 items-center gap-2 font-mono text-sky-400">
+                          {u.speedBps && u.speedBps > 0 ? (
+                            <span className="text-[11px] text-slate-400">
+                              {formatSpeed(u.speedBps)}
+                            </span>
+                          ) : null}
+                          <span>{u.progress}%</span>
+                        </span>
                       )}
                     </div>
                     {!u.error && (
@@ -1528,7 +1559,15 @@ export function DrivePage({
               </div>
             )}
 
-            {/* Contenu : Skeletons, Vide, Liste ou Grille */}
+            {/* Contenu : Skeletons, Vide, Liste ou Grille (+ volet détails en mode Split) */}
+            <div
+              className={
+                prefs.filesLayout === 'split'
+                  ? 'flex flex-col items-start gap-5 xl:flex-row'
+                  : 'space-y-4'
+              }
+            >
+              <div className="min-w-0 flex-1 w-full space-y-4">
             {loading || searchLoading ? (
               viewMode === 'list' ? (
                 <div className="cloud-panel divide-y divide-slate-800/60 overflow-hidden rounded-2xl border">
@@ -1660,11 +1699,14 @@ export function DrivePage({
                             }
                             className={`rounded-lg p-2 transition ${
                               folder.starred
-                                ? 'text-amber-400 opacity-100 hover:bg-amber-500/12'
+                                ? 'bg-amber-500/12 text-amber-400 opacity-100 ring-1 ring-inset ring-amber-400/20 hover:bg-amber-500/20'
                                 : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:bg-amber-500/12 hover:text-amber-300'
                             }`}
                           >
-                            <Star className={`h-4 w-4 ${folder.starred ? 'fill-amber-400' : ''}`} />
+                            <Star
+                              strokeWidth={1.8}
+                              className={`h-4 w-4 ${folder.starred ? 'fill-amber-400/30' : ''}`}
+                            />
                           </button>
                           <div className="hidden items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 sm:flex">
                             <button
@@ -1761,10 +1803,13 @@ export function DrivePage({
                             )}
                           </button>
 
-                          {hasThumbnail(file) ? (
+                          {prefs.showPreviews !== false && hasThumbnail(file) ? (
                             <button
                               type="button"
-                              onClick={() => setPreviewFile(file)}
+                              onClick={() => {
+                                setInspectedItem({ kind: 'file', file });
+                                setPreviewFile(file);
+                              }}
                               className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-slate-700/60 bg-slate-950 transition group-hover:scale-105"
                             >
                               <img
@@ -1775,7 +1820,13 @@ export function DrivePage({
                               />
                             </button>
                           ) : (
-                            <FileIconBadge mimeType={file.mimeType} />
+                            <button
+                              type="button"
+                              onClick={() => setInspectedItem({ kind: 'file', file })}
+                              className="shrink-0"
+                            >
+                              <FileIconBadge mimeType={file.mimeType} />
+                            </button>
                           )}
 
                           <div className="min-w-0">
@@ -1824,11 +1875,14 @@ export function DrivePage({
                             }
                             className={`rounded-lg p-2 transition ${
                               file.starred
-                                ? 'text-amber-400 opacity-100 hover:bg-amber-500/12'
+                                ? 'bg-amber-500/12 text-amber-400 opacity-100 ring-1 ring-inset ring-amber-400/20 hover:bg-amber-500/20'
                                 : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:bg-amber-500/12 hover:text-amber-300'
                             }`}
                           >
-                            <Star className={`h-4 w-4 ${file.starred ? 'fill-amber-400' : ''}`} />
+                            <Star
+                              strokeWidth={1.8}
+                              className={`h-4 w-4 ${file.starred ? 'fill-amber-400/30' : ''}`}
+                            />
                           </button>
                           <div className="hidden items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 sm:flex">
                             {canPreview && (
@@ -1944,11 +1998,14 @@ export function DrivePage({
                           }}
                           className={`rounded-lg bg-slate-950/75 p-1 backdrop-blur-xs transition ${
                             folder.starred
-                              ? 'text-amber-400 opacity-100'
+                              ? 'text-amber-400 opacity-100 ring-1 ring-amber-400/30'
                               : 'text-slate-300 opacity-0 group-hover:opacity-100 hover:text-amber-300'
                           }`}
                         >
-                          <Star className={`h-4 w-4 ${folder.starred ? 'fill-amber-400' : ''}`} />
+                          <Star
+                            strokeWidth={1.8}
+                            className={`h-4 w-4 ${folder.starred ? 'fill-amber-400/30' : ''}`}
+                          />
                         </button>
                         <button
                           type="button"
@@ -2044,11 +2101,14 @@ export function DrivePage({
                           }}
                           className={`rounded-lg bg-slate-950/75 p-1 backdrop-blur-xs transition ${
                             file.starred
-                              ? 'text-amber-400 opacity-100'
+                              ? 'text-amber-400 opacity-100 ring-1 ring-amber-400/30'
                               : 'text-slate-300 opacity-0 group-hover:opacity-100 hover:text-amber-300'
                           }`}
                         >
-                          <Star className={`h-4 w-4 ${file.starred ? 'fill-amber-400' : ''}`} />
+                          <Star
+                            strokeWidth={1.8}
+                            className={`h-4 w-4 ${file.starred ? 'fill-amber-400/30' : ''}`}
+                          />
                         </button>
                         <button
                           type="button"
@@ -2063,13 +2123,14 @@ export function DrivePage({
                       <button
                         type="button"
                         onClick={() => {
+                          setInspectedItem({ kind: 'file', file });
                           if (canPreview) setPreviewFile(file);
                         }}
                         className={`relative flex aspect-4/3 w-full items-center justify-center overflow-hidden bg-slate-950/45 ${
                           canPreview ? 'cursor-pointer' : 'cursor-default'
                         }`}
                       >
-                        {isThumb ? (
+                        {prefs.showPreviews !== false && isThumb ? (
                           <img
                             src={api.thumbUrl(file.id)}
                             alt={file.name}
@@ -2130,6 +2191,123 @@ export function DrivePage({
                 </div>
               </div>
             )}
+              </div>
+
+              {/* Volet latéral détails / aperçu (3e mise en page : Split) */}
+              {prefs.filesLayout === 'split' && (
+                <aside className="cloud-panel sticky top-6 w-full shrink-0 space-y-4 rounded-2xl border p-4 xl:w-80">
+                  {inspectedItem && inspectedItem.kind === 'file' ? (
+                    (() => {
+                      const f = inspectedItem.file;
+                      const canPrev = getPreviewKind(f) !== null;
+                      const canEd = isEditableText(f);
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                              Détails du fichier
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setInspectedItem(null)}
+                              className="rounded-lg p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                              title="Fermer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex aspect-4/3 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
+                            {prefs.showPreviews !== false && hasThumbnail(f) ? (
+                              <img
+                                src={api.thumbUrl(f.id)}
+                                alt={f.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <FileIconBadge mimeType={f.mimeType} size="lg" />
+                            )}
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="break-words text-sm font-semibold text-white">
+                              {f.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {formatBytes(f.size)} · {f.mimeType}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              Ajouté le {formatDate(f.createdAt)}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            {canPrev && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewFile(f)}
+                                className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                <span>Aperçu</span>
+                              </button>
+                            )}
+                            {canEd && (
+                              <button
+                                type="button"
+                                onClick={() => setEditorState({ open: true, file: f })}
+                                className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                              >
+                                <FilePenLine className="h-3.5 w-3.5 text-amber-400" />
+                                <span>Éditer</span>
+                              </button>
+                            )}
+                            <a
+                              href={api.downloadUrl(f.id)}
+                              download={f.name}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Download className="h-3.5 w-3.5 text-sky-400" />
+                              <span>Télécharger</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShareTarget({ kind: 'file', id: f.id, name: f.name })
+                              }
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Share2 className="h-3.5 w-3.5 text-sky-400" />
+                              <span>Partager</span>
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <div className="space-y-3 py-4 text-center">
+                      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/12 text-sky-400">
+                        <FolderOpen className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-white">
+                          {breadcrumbs.length > 0
+                            ? breadcrumbs[breadcrumbs.length - 1].name
+                            : 'Racine'}
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {sortedFolders.length} dossier{sortedFolders.length > 1 ? 's' : ''} ·{' '}
+                          {sortedFiles.length} fichier{sortedFiles.length > 1 ? 's' : ''}
+                        </p>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Cliquez sur un fichier pour afficher son aperçu et ses détails ici.
+                      </p>
+                    </div>
+                  )}
+                </aside>
+              )}
+            </div>
           </>
         ) : tab === 'favorites' ? (
           <Suspense fallback={<ViewFallback />}>
@@ -2140,6 +2318,7 @@ export function DrivePage({
               files={favFiles}
               paths={favPaths}
               folderColorPref={prefs.folderColor}
+              showPreviews={prefs.showPreviews !== false}
               onOpenFolder={(id) => {
                 setTab('files');
                 setSearch('');
@@ -2232,6 +2411,7 @@ export function DrivePage({
               user={user}
               prefs={prefs}
               branding={branding}
+              appVersion={appVersion}
               onPrefsChange={onPrefsChange}
               onWallpaperChanged={onWallpaperChanged}
               onBrandingChange={onBrandingChange}

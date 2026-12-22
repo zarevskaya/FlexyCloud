@@ -256,6 +256,8 @@ type Repository interface {
 	PurgeFolderTree(ctx context.Context, userID, folderID string) ([]string, error)
 	EmptyTrash(ctx context.Context, userID string) ([]string, error)
 	PurgeExpiredTrash(ctx context.Context, cutoffUnix int64) ([]string, error)
+	PurgeExpiredTrashForUser(ctx context.Context, userID string, cutoffUnix int64) ([]string, error)
+	ListAllActiveFiles(ctx context.Context) ([]FileRecord, error)
 
 	RecordAudit(ctx context.Context, entry AuditEntry) error
 	ListUserAudit(ctx context.Context, userID string, limit int) ([]AuditEntry, error)

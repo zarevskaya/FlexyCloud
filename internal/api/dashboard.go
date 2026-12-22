@@ -197,7 +197,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 			"sftp":               sftpStatus,
 			"webdavMounts":       webdavExtStatus,
 			"totpEnabled":        u.TOTPEnabled,
-			"trashRetentionDays": s.cfg.TrashRetentionDays,
+			"trashRetentionDays": s.defaultTrashRetentionDays(ctx),
 		},
 		"admin":       adminSummary,
 		"recentFiles": recentFiles,

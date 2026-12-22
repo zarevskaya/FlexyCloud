@@ -235,6 +235,9 @@ export function AppearanceSection({
       surfaceTint: DEFAULT_PREFS.surfaceTint,
       density: DEFAULT_PREFS.density,
       defaultView: DEFAULT_PREFS.defaultView,
+      filesLayout: DEFAULT_PREFS.filesLayout,
+      filesClickBehavior: DEFAULT_PREFS.filesClickBehavior,
+      showPreviews: DEFAULT_PREFS.showPreviews,
       startTab: DEFAULT_PREFS.startTab,
       background: DEFAULT_PREFS.background,
       animation: DEFAULT_PREFS.animation,
@@ -940,6 +943,167 @@ export function AppearanceSection({
               <option value="shares">Partages</option>
               <option value="trash">Corbeille</option>
             </select>
+          </div>
+        </div>
+
+        {/* Mise en page & comportement de « Mes fichiers » */}
+        <div className="mt-5 space-y-4 border-t border-slate-800/80 pt-5">
+          <div>
+            <div className="mb-2 text-xs font-medium text-slate-300">
+              Mise en page de « Mes fichiers »
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              {(
+                [
+                  {
+                    id: 'centered',
+                    label: 'Centré',
+                    desc: 'Largeur confortable centrée, lecture reposante.',
+                  },
+                  {
+                    id: 'full',
+                    label: 'Pleine largeur',
+                    desc: 'Occupe toute la largeur disponible sur l’écran.',
+                  },
+                  {
+                    id: 'split',
+                    label: 'Volet détails',
+                    desc: 'Liste à gauche + panneau d’aperçu & infos à droite.',
+                  },
+                ] as const
+              ).map((opt) => {
+                const active = (prefs.filesLayout || 'centered') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => updatePref({ filesLayout: opt.id })}
+                    className={`flex flex-col gap-2 rounded-xl border p-3 text-left transition ${
+                      active
+                        ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
+                        : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                    }`}
+                  >
+                    {/* Mini schéma de mise en page */}
+                    <div className="flex h-10 w-full items-center justify-center gap-1 rounded-lg border border-slate-800/90 bg-slate-950 p-1.5">
+                      {opt.id === 'centered' && (
+                        <div className="h-full w-3/5 rounded bg-sky-500/30 ring-1 ring-sky-400/40" />
+                      )}
+                      {opt.id === 'full' && (
+                        <div className="h-full w-full rounded bg-sky-500/30 ring-1 ring-sky-400/40" />
+                      )}
+                      {opt.id === 'split' && (
+                        <>
+                          <div className="h-full flex-1 rounded bg-sky-500/30 ring-1 ring-sky-400/40" />
+                          <div className="h-full w-1/3 rounded bg-slate-700/70 ring-1 ring-slate-600/60" />
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">{opt.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-400" />}
+                    </div>
+                    <span className="text-[10px] leading-snug text-slate-400">{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
+              <label className="mb-1.5 block text-xs font-medium text-slate-200">
+                Clic sur « Mes fichiers »
+              </label>
+              <select
+                value={prefs.filesClickBehavior || 'resume'}
+                onChange={(e) =>
+                  updatePref({
+                    filesClickBehavior: e.target.value as UserPreferences['filesClickBehavior'],
+                  })
+                }
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+              >
+                <option value="resume">Revenir au dernier dossier ouvert</option>
+                <option value="root">Toujours revenir à la racine</option>
+              </select>
+              <p className="mt-1.5 text-[10px] text-slate-400">
+                Comportement lorsque vous cliquez sur « Mes fichiers » dans le menu.
+              </p>
+            </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
+              <div>
+                <div className="text-xs font-medium text-slate-200">
+                  Aperçus et miniatures des fichiers
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  {prefs.showPreviews !== false
+                    ? 'Affiche les miniatures d’images dans la liste, la grille et les favoris.'
+                    : 'Affiche uniquement des icônes de type (plus léger et épuré).'}
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.showPreviews !== false}
+                onChange={(e) => updatePref({ showPreviews: e.target.checked })}
+                className="h-4 w-4 shrink-0 accent-sky-500"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Corbeille personnelle */}
+        <div className="mt-5 space-y-3 border-t border-slate-800/80 pt-5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-white">
+            <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+            <span>Ma corbeille (vidage automatique)</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
+              <div>
+                <div className="text-xs font-medium text-slate-200">
+                  Vidage automatique de la corbeille
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  {prefs.trashAutoEmpty !== false
+                    ? 'Les éléments expirés sont purgés automatiquement.'
+                    : 'Vos fichiers en corbeille restent conservés jusqu’au vidage manuel.'}
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.trashAutoEmpty !== false}
+                onChange={(e) => updatePref({ trashAutoEmpty: e.target.checked })}
+                className="h-4 w-4 shrink-0 accent-sky-500"
+              />
+            </label>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
+              <label className="mb-1.5 block text-xs font-medium text-slate-200">
+                Durée de conservation avant suppression
+              </label>
+              <select
+                disabled={prefs.trashAutoEmpty === false}
+                value={prefs.trashRetentionDays || 0}
+                onChange={(e) =>
+                  updatePref({ trashRetentionDays: Number(e.target.value) || 0 })
+                }
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none disabled:opacity-50"
+              >
+                <option value={0}>Défaut de l&apos;instance</option>
+                <option value={7}>7 jours</option>
+                <option value={14}>14 jours</option>
+                <option value={30}>30 jours</option>
+                <option value={60}>60 jours</option>
+                <option value={90}>90 jours</option>
+                <option value={180}>180 jours</option>
+                <option value={365}>1 an (365 jours)</option>
+              </select>
+              <p className="mt-1.5 text-[10px] text-slate-400">
+                S&apos;applique uniquement à votre compte (surcharge le réglage global).
+              </p>
+            </div>
           </div>
         </div>
       </section>

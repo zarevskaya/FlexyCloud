@@ -29,6 +29,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"version":     AppVersion,
 		"setup":       s.auth.SetupPending(),
 		"loggedIn":    user != nil,
 		"user":        user,

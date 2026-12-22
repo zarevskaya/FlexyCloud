@@ -26,12 +26,15 @@ import { WebDAVSection, WebDAVServiceCard } from './WebDAVSection';
 import { S3MountsSettings } from './S3MountsSettings';
 import { SFTPMountsSettings } from './SFTPMountsSettings';
 import { WebDAVMountsSettings } from './WebDAVMountsSettings';
+import { AntivirusSettingsCard, NotificationsSettingsCard } from './AntivirusAndNotifySettings';
+import { EncryptedConfigBackupCard, InstanceLimitsCard } from './BackupAndLimitsSettings';
 import { formatBytes, formatDate } from '../utils/format';
 
 interface SettingsViewProps {
   user: User;
   prefs: UserPreferences;
   branding: Branding;
+  appVersion: string;
   onPrefsChange: (next: UserPreferences) => void;
   onWallpaperChanged: () => void;
   onBrandingChange: (next: Branding) => void;
@@ -42,7 +45,14 @@ interface SettingsViewProps {
 }
 
 type SettingsTab = 'appearance' | 'dashboard' | 'security' | 'activity' | 'accounts' | 'services';
-type ServiceFilter = 'all' | 'webdav' | 's3' | 'sftp' | 'webdav-mounts';
+type ServiceFilter =
+  | 'all'
+  | 'webdav'
+  | 's3'
+  | 'sftp'
+  | 'webdav-mounts'
+  | 'antivirus'
+  | 'notifications';
 
 function loadInitialSettingsTab(isAdmin: boolean): SettingsTab {
   try {
@@ -80,6 +90,13 @@ const AUDIT_LABELS: Record<string, string> = {
   'account.app_password.revoke': "Mot de passe d'app révoqué",
   'admin.branding': 'Apparence instance modifiée',
   'admin.backup.db': 'Sauvegarde base SQLite',
+  'admin.backup.config': 'Sauvegarde chiffrée exportée',
+  'admin.backup.restore': 'Configuration restaurée',
+  'admin.limits.update': "Limites d'envoi / corbeille modifiées",
+  'admin.antivirus.update': 'Configuration ClamAV modifiée',
+  'admin.notifications.update': 'Notifications modifiées',
+  'antivirus.threat': 'Menace bloquée (ClamAV)',
+  'antivirus.scan': 'Scan antivirus effectué',
   'admin.webdav.toggle': 'Service WebDAV modifié',
   'webdav.auth': 'Authentification WebDAV',
   'file.create_text': 'Note texte créée',
@@ -112,6 +129,7 @@ export function SettingsView({
   user,
   prefs,
   branding,
+  appVersion,
   onPrefsChange,
   onWallpaperChanged,
   onBrandingChange,
@@ -399,7 +417,12 @@ export function SettingsView({
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-base font-semibold text-white">Paramètres</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-base font-semibold text-white">Paramètres</h1>
+            <span className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-400">
+              FlexyCloud v{appVersion}
+            </span>
+          </div>
           <p className="text-xs text-slate-400">
             Personnalisez l&apos;apparence, sécurisez votre compte et suivez l&apos;activité.
           </p>
@@ -810,9 +833,10 @@ export function SettingsView({
         </div>
       )}
 
-      {/* Administration : Comptes & Quotas */}
+      {/* Administration : Comptes, Quotas & Limites */}
       {section === 'accounts' && user.role === 'admin' && (
         <div className="space-y-6">
+        <InstanceLimitsCard onNotify={onNotify} onApiError={onApiError} />
         <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg">
           <div className="mb-4 flex flex-col justify-between gap-3 border-b border-slate-800/80 pb-3.5 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2.5">
@@ -933,6 +957,8 @@ export function SettingsView({
                   ['s3', 'S3'],
                   ['sftp', 'SFTP'],
                   ['webdav-mounts', 'WebDAV externe'],
+                  ['antivirus', 'Antivirus'],
+                  ['notifications', 'Notifications'],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -985,12 +1011,27 @@ export function SettingsView({
               onApiError={onApiError}
             />
           )}
+
+          {(serviceFilter === 'all' || serviceFilter === 'antivirus') && (
+            <AntivirusSettingsCard onNotify={onNotify} onApiError={onApiError} />
+          )}
+
+          {(serviceFilter === 'all' || serviceFilter === 'notifications') && (
+            <NotificationsSettingsCard onNotify={onNotify} onApiError={onApiError} />
+          )}
         </div>
       )}
 
       {/* Carte Journal d'activité & Maintenance */}
       {section === 'activity' && (
       <div className="space-y-5">
+      {user.role === 'admin' && (
+        <EncryptedConfigBackupCard
+          onMountsChanged={onMountsChanged}
+          onNotify={onNotify}
+          onApiError={onApiError}
+        />
+      )}
       {user.role === 'admin' && (
         <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

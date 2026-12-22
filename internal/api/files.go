@@ -205,7 +205,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Calcul de la taille maximale autorisée (limite globale + quota éventuel de l'utilisateur)
-	maxBytes := s.cfg.MaxUploadBytes
+	maxBytes := s.maxUploadBytes(r.Context())
 	if u.QuotaBytes != nil {
 		used, err := s.repo.UserUsedBytes(ctx, u.ID)
 		if err != nil {
@@ -301,6 +301,15 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "écriture du fichier impossible"})
+			return
+		}
+
+		// Analyse antivirus optionnelle (ClamAV) à l'envoi
+		if sig, blocked := s.scanUploadedBlob(ctx, r, u, name, storageKey); blocked {
+			_ = s.store.Delete(ctx, storageKey)
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
+				"error": "fichier bloqué par l'antivirus : " + sig,
+			})
 			return
 		}
 

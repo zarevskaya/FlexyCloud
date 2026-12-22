@@ -39,6 +39,7 @@ export type DriveTabMode =
 interface DriveSidebarProps {
   user: User;
   branding: Branding;
+  appVersion: string;
   tab: DriveTabMode;
   starredCount: number;
   trashCount: number;
@@ -67,6 +68,7 @@ interface DriveSidebarProps {
 export function DriveSidebar({
   user,
   branding,
+  appVersion,
   tab,
   starredCount,
   trashCount,
@@ -122,8 +124,13 @@ export function DriveSidebar({
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400 shadow-xs">
               <Cloud className="h-5 w-5" />
             </div>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-white">{branding.appName}</div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-semibold text-white">{branding.appName}</span>
+                <span className="shrink-0 rounded-md bg-slate-800/80 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-400">
+                  v{appVersion}
+                </span>
+              </div>
               <div className="truncate text-[11px] text-slate-400">{branding.subtitle}</div>
             </div>
           </button>
@@ -194,7 +201,10 @@ export function DriveSidebar({
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className={`h-4 w-4 ${active ? 'text-sky-400' : 'text-slate-500'}`} />
+                    <Icon
+                      strokeWidth={1.8}
+                      className={`h-4 w-4 ${active ? 'text-sky-400' : 'text-slate-500'}`}
+                    />
                     <span>{label}</span>
                   </span>
                   {badge !== undefined && badge > 0 && (

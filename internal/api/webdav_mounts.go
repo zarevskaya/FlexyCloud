@@ -532,7 +532,8 @@ func (s *Server) handleWebDAVMountUpload(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+4<<20)
+	maxUp := s.maxUploadBytes(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, maxUp+4<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête multipart attendue"})
@@ -566,7 +567,7 @@ func (s *Server) handleWebDAVMountUpload(w http.ResponseWriter, r *http.Request)
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		limited := io.LimitReader(part, s.cfg.MaxUploadBytes+1)
+		limited := io.LimitReader(part, maxUp+1)
 		err = cli.Put(r.Context(), targetRel, limited, -1, ct)
 		part.Close()
 		if err != nil {

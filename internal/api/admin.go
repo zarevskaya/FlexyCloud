@@ -123,9 +123,11 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Role       *string       `json:"role"`
-		QuotaBytes nullableInt64 `json:"quotaBytes"`
-		Password   *string       `json:"password"`
+		Role               *string       `json:"role"`
+		QuotaBytes         nullableInt64 `json:"quotaBytes"`
+		Password           *string       `json:"password"`
+		TrashAutoEmpty     *bool         `json:"trashAutoEmpty"`
+		TrashRetentionDays *int          `json:"trashRetentionDays"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
@@ -180,6 +182,21 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "mise à jour impossible"})
 		return
+	}
+	if body.TrashAutoEmpty != nil || body.TrashRetentionDays != nil {
+		curPrefs := parseUserPreferences(target)
+		if body.TrashAutoEmpty != nil {
+			curPrefs.TrashAutoEmpty = *body.TrashAutoEmpty
+		}
+		if body.TrashRetentionDays != nil {
+			curPrefs.TrashRetentionDays = *body.TrashRetentionDays
+		}
+		curPrefs = normalizePreferences(curPrefs)
+		toSave := curPrefs
+		toSave.HasWallpaper = false
+		if raw, mErr := json.Marshal(toSave); mErr == nil {
+			_ = s.repo.UpdateUserPreferences(r.Context(), id, string(raw))
+		}
 	}
 	if newHash != nil {
 		except := ""

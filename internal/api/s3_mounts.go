@@ -508,7 +508,8 @@ func (s *Server) handleS3Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	prefix := s3mount.CleanPrefix(r.URL.Query().Get("prefix"))
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+10<<20)
+	maxUp := s.maxUploadBytes(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, maxUp+10<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "flux multipart requis"})
@@ -555,7 +556,7 @@ func (s *Server) handleS3Upload(w http.ResponseWriter, r *http.Request) {
 		}
 
 		relKey := prefix + name
-		limited := io.LimitReader(io.MultiReader(bytes.NewReader(sniff), part), s.cfg.MaxUploadBytes+1)
+		limited := io.LimitReader(io.MultiReader(bytes.NewReader(sniff), part), maxUp+1)
 		// Passe contentLength=-1 pour streaming direct (simple PUT si <= 16 Mo, multipart auto au-delà)
 		if err := cli.PutObject(r.Context(), relKey, limited, -1, ct); err != nil {
 			_ = part.Close()

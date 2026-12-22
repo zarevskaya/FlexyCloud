@@ -76,43 +76,53 @@ func normalizeDashboardPreferences(d DashboardPreferences) DashboardPreferences 
 }
 
 type UserPreferences struct {
-	Theme        string               `json:"theme"`
-	Ambiance     string               `json:"ambiance"`
-	Accent       string               `json:"accent"`
-	FolderColor  string               `json:"folderColor"`
-	SurfaceTint  string               `json:"surfaceTint"`
-	Density      string               `json:"density"`
-	DefaultView  string               `json:"defaultView"`
-	StartTab     string               `json:"startTab"`
-	Background   string               `json:"background"`
-	Animation    string               `json:"animation"`
-	CardOpacity  int                  `json:"cardOpacity"`
-	BgBlur       int                  `json:"bgBlur"`
-	BgDim        int                  `json:"bgDim"`
-	Progress     string               `json:"progress"`
-	UiGlow       bool                 `json:"uiGlow"`
-	HasWallpaper bool                 `json:"hasWallpaper"`
-	Dashboard    DashboardPreferences `json:"dashboard"`
+	Theme              string               `json:"theme"`
+	Ambiance           string               `json:"ambiance"`
+	Accent             string               `json:"accent"`
+	FolderColor        string               `json:"folderColor"`
+	SurfaceTint        string               `json:"surfaceTint"`
+	Density            string               `json:"density"`
+	DefaultView        string               `json:"defaultView"`
+	FilesLayout        string               `json:"filesLayout"`
+	FilesClickBehavior string               `json:"filesClickBehavior"`
+	ShowPreviews       bool                 `json:"showPreviews"`
+	TrashAutoEmpty     bool                 `json:"trashAutoEmpty"`
+	TrashRetentionDays int                  `json:"trashRetentionDays"`
+	StartTab           string               `json:"startTab"`
+	Background         string               `json:"background"`
+	Animation          string               `json:"animation"`
+	CardOpacity        int                  `json:"cardOpacity"`
+	BgBlur             int                  `json:"bgBlur"`
+	BgDim              int                  `json:"bgDim"`
+	Progress           string               `json:"progress"`
+	UiGlow             bool                 `json:"uiGlow"`
+	HasWallpaper       bool                 `json:"hasWallpaper"`
+	Dashboard          DashboardPreferences `json:"dashboard"`
 }
 
 func defaultPreferences() UserPreferences {
 	return UserPreferences{
-		Theme:       "dark",
-		Ambiance:    "graphite",
-		Accent:      "sky",
-		FolderColor: "accent",
-		SurfaceTint: "default",
-		Density:     "comfortable",
-		DefaultView: "list",
-		StartTab:    "files",
-		Background:  "aurora",
-		Animation:   "aurora-flow",
-		CardOpacity: 90,
-		BgBlur:      6,
-		BgDim:       40,
-		Progress:    "shimmer",
-		UiGlow:      true,
-		Dashboard:   defaultDashboardPreferences(),
+		Theme:              "dark",
+		Ambiance:           "graphite",
+		Accent:             "sky",
+		FolderColor:        "accent",
+		SurfaceTint:        "default",
+		Density:            "comfortable",
+		DefaultView:        "list",
+		FilesLayout:        "centered",
+		FilesClickBehavior: "resume",
+		ShowPreviews:       true,
+		TrashAutoEmpty:     true,
+		TrashRetentionDays: 0, // 0 = utilise la valeur par défaut de l'instance (.env)
+		StartTab:           "files",
+		Background:         "aurora",
+		Animation:          "aurora-flow",
+		CardOpacity:        90,
+		BgBlur:             6,
+		BgDim:              40,
+		Progress:           "shimmer",
+		UiGlow:             true,
+		Dashboard:          defaultDashboardPreferences(),
 	}
 }
 
@@ -202,6 +212,21 @@ func normalizePreferences(p UserPreferences) UserPreferences {
 	default:
 		p.DefaultView = "list"
 	}
+	switch p.FilesLayout {
+	case "centered", "full", "split":
+	default:
+		p.FilesLayout = "centered"
+	}
+	switch p.FilesClickBehavior {
+	case "resume", "root":
+	default:
+		p.FilesClickBehavior = "resume"
+	}
+	if p.TrashRetentionDays < 0 {
+		p.TrashRetentionDays = 0
+	} else if p.TrashRetentionDays > 3650 {
+		p.TrashRetentionDays = 3650
+	}
 	switch p.StartTab {
 	case "dashboard", "files", "favorites", "shares", "trash":
 	default:
@@ -239,14 +264,19 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 	cur := parseUserPreferences(u)
 
 	var body struct {
-		Theme       *string `json:"theme"`
-		Ambiance    *string `json:"ambiance"`
-		Accent      *string `json:"accent"`
-		FolderColor *string `json:"folderColor"`
-		SurfaceTint *string `json:"surfaceTint"`
-		Density     *string `json:"density"`
-		DefaultView *string `json:"defaultView"`
-		StartTab    *string `json:"startTab"`
+		Theme              *string `json:"theme"`
+		Ambiance           *string `json:"ambiance"`
+		Accent             *string `json:"accent"`
+		FolderColor        *string `json:"folderColor"`
+		SurfaceTint        *string `json:"surfaceTint"`
+		Density            *string `json:"density"`
+		DefaultView        *string `json:"defaultView"`
+		FilesLayout        *string `json:"filesLayout"`
+		FilesClickBehavior *string `json:"filesClickBehavior"`
+		ShowPreviews       *bool   `json:"showPreviews"`
+		TrashAutoEmpty     *bool   `json:"trashAutoEmpty"`
+		TrashRetentionDays *int    `json:"trashRetentionDays"`
+		StartTab           *string `json:"startTab"`
 		Background  *string `json:"background"`
 		Animation   *string `json:"animation"`
 		CardOpacity *int    `json:"cardOpacity"`
@@ -294,6 +324,21 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 	}
 	if body.DefaultView != nil {
 		cur.DefaultView = *body.DefaultView
+	}
+	if body.FilesLayout != nil {
+		cur.FilesLayout = *body.FilesLayout
+	}
+	if body.FilesClickBehavior != nil {
+		cur.FilesClickBehavior = *body.FilesClickBehavior
+	}
+	if body.ShowPreviews != nil {
+		cur.ShowPreviews = *body.ShowPreviews
+	}
+	if body.TrashAutoEmpty != nil {
+		cur.TrashAutoEmpty = *body.TrashAutoEmpty
+	}
+	if body.TrashRetentionDays != nil {
+		cur.TrashRetentionDays = *body.TrashRetentionDays
 	}
 	if body.StartTab != nil {
 		cur.StartTab = *body.StartTab
