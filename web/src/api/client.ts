@@ -30,6 +30,31 @@ export interface FileRecord {
   deletedAt?: number | null;
 }
 
+export type TagColor = 'sky' | 'emerald' | 'amber' | 'rose' | 'violet' | 'cyan' | 'indigo' | 'slate';
+
+export interface FileTag {
+  id: string;
+  name: string;
+  color: TagColor;
+  createdAt: number;
+}
+
+export interface FileVersion {
+  id: string;
+  fileId: string;
+  size: number;
+  mimeType: string;
+  sha256: string;
+  createdAt: number;
+}
+
+export interface SearchFilters {
+  type?: '' | 'image' | 'video' | 'audio' | 'pdf' | 'archive' | 'doc';
+  tag?: string;
+  days?: '' | '7' | '30' | '90';
+  size?: '' | 'small' | 'medium' | 'large';
+}
+
 export interface InstanceLimits {
   maxUploadMB: number;
   envMaxUploadMB: number;
@@ -844,8 +869,69 @@ export const api = {
     });
   },
 
-  search(q: string): Promise<SearchResponse> {
-    return request<SearchResponse>(`/api/v1/search?q=${encodeURIComponent(q)}`);
+  search(q: string, filters?: SearchFilters): Promise<SearchResponse> {
+    const params = new URLSearchParams();
+    if (q.trim()) params.set('q', q.trim());
+    if (filters?.type) params.set('type', filters.type);
+    if (filters?.tag) params.set('tag', filters.tag);
+    if (filters?.days) params.set('days', filters.days);
+    if (filters?.size) params.set('size', filters.size);
+    return request<SearchResponse>(`/api/v1/search?${params.toString()}`);
+  },
+
+  extractZip(fileId: string): Promise<{ folder: Folder; extractedFiles: number; skipped: number }> {
+    return request<{ folder: Folder; extractedFiles: number; skipped: number }>(
+      `/api/v1/files/${encodeURIComponent(fileId)}/extract`,
+      { method: 'POST' },
+    );
+  },
+
+  listTags(): Promise<{ tags: FileTag[]; fileTags: Record<string, string[]> }> {
+    return request<{ tags: FileTag[]; fileTags: Record<string, string[]> }>('/api/v1/tags');
+  },
+
+  createTag(name: string, color: TagColor): Promise<FileTag> {
+    return request<FileTag>('/api/v1/tags', {
+      method: 'POST',
+      body: JSON.stringify({ name, color }),
+    });
+  },
+
+  deleteTag(id: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/v1/tags/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  setFileTags(fileId: string, tagIds: string[]): Promise<{ tagIds: string[] }> {
+    return request<{ tagIds: string[] }>(`/api/v1/files/${encodeURIComponent(fileId)}/tags`, {
+      method: 'PUT',
+      body: JSON.stringify({ tagIds }),
+    });
+  },
+
+  listFileVersions(fileId: string): Promise<{ file: FileRecord; versions: FileVersion[] }> {
+    return request<{ file: FileRecord; versions: FileVersion[] }>(
+      `/api/v1/files/${encodeURIComponent(fileId)}/versions`,
+    );
+  },
+
+  restoreFileVersion(fileId: string, versionId: string): Promise<FileRecord> {
+    return request<FileRecord>(
+      `/api/v1/files/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: 'POST' },
+    );
+  },
+
+  deleteFileVersion(fileId: string, versionId: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(
+      `/api/v1/files/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  downloadFileVersionUrl(fileId: string, versionId: string): string {
+    return `/api/v1/files/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/download`;
   },
 
   /* ---------- Partages ---------- */

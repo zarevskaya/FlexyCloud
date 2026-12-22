@@ -99,6 +99,8 @@ const AUDIT_LABELS: Record<string, string> = {
   'webdav.auth': 'Authentification WebDAV',
   'file.create_text': 'Note texte créée',
   'file.edit_text': 'Fichier texte modifié',
+  'file.extract_zip': 'Archive ZIP extraite',
+  'file.version_restore': 'Version antérieure restaurée',
   'share.create': 'Partage créé',
   'share.revoke': 'Partage révoqué',
   'share.unlock': 'Déverrouillage partage',

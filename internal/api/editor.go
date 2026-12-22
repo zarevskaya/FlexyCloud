@@ -221,7 +221,8 @@ func (s *Server) handleUpdateFileContent(w http.ResponseWriter, r *http.Request)
 	}
 
 	if oldKey != "" && oldKey != newKey {
-		_ = s.store.Delete(ctx, oldKey)
+		// Conserve l'ancienne version dans l'historique (jusqu'à 10 versions par fichier)
+		s.archiveFileVersion(ctx, u.ID, cur, oldKey)
 		if s.thumbs != nil {
 			s.thumbs.Delete(oldKey)
 		}

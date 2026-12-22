@@ -258,6 +258,16 @@ type Repository interface {
 	PurgeExpiredTrash(ctx context.Context, cutoffUnix int64) ([]string, error)
 	PurgeExpiredTrashForUser(ctx context.Context, userID string, cutoffUnix int64) ([]string, error)
 	ListAllActiveFiles(ctx context.Context) ([]FileRecord, error)
+	ListUserTags(ctx context.Context, userID string) ([]FileTag, error)
+	CreateTag(ctx context.Context, t FileTag) error
+	DeleteTag(ctx context.Context, userID, tagID string) error
+	SetFileTags(ctx context.Context, userID, fileID string, tagIDs []string) error
+	ListUserFileTagLinks(ctx context.Context, userID string) (map[string][]string, error)
+	CreateFileVersion(ctx context.Context, v FileVersion) error
+	ListFileVersions(ctx context.Context, userID, fileID string) ([]FileVersion, error)
+	GetFileVersion(ctx context.Context, userID, fileID, versionID string) (FileVersion, error)
+	DeleteFileVersion(ctx context.Context, userID, fileID, versionID string) (string, error)
+	PruneFileVersions(ctx context.Context, fileID string, keepMax int) ([]string, error)
 
 	RecordAudit(ctx context.Context, entry AuditEntry) error
 	ListUserAudit(ctx context.Context, userID string, limit int) ([]AuditEntry, error)

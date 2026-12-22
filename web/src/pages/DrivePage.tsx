@@ -24,15 +24,19 @@ import {
   FolderOpen,
   FolderPlus,
   FolderUp,
+  History,
   Home,
   LayoutGrid,
   List,
   MoreHorizontal,
+  PackageOpen,
   Pencil,
   Search,
   Share2,
+  SlidersHorizontal,
   Square,
   Star,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -42,11 +46,13 @@ import {
   ApiError,
   Branding,
   FileRecord,
+  FileTag,
   Folder,
   getPreviewKind,
   hasThumbnail,
   isEditableText,
   S3MountSummary,
+  SearchFilters,
   SFTPMountSummary,
   User,
   UserPreferences,
@@ -55,6 +61,11 @@ import {
 import { ContextMenu, ContextMenuItem } from '../components/ContextMenu';
 import { DriveSidebar, DriveTabMode } from '../components/DriveSidebar';
 import { FileIconBadge } from '../components/FileIconBadge';
+import {
+  FileTagsModal,
+  FileVersionsModal,
+  tagColorStyle,
+} from '../components/FileVersionsAndTagsModal';
 import { formatBytes, formatDate, formatSpeed } from '../utils/format';
 import { FOLDER_COLOR_OPTIONS, getFolderIconStyle } from '../utils/theme';
 import {
@@ -215,14 +226,27 @@ export function DrivePage({
   const [trashFiles, setTrashFiles] = useState<FileRecord[]>([]);
   const [trashBytes, setTrashBytes] = useState<number>(0);
 
-  // Recherche globale
+  // Recherche globale & filtres
   const [search, setSearch] = useState<string>('');
+  const [showFilters, setShowFilters] = useState<boolean>(false);
+  const [filters, setFilters] = useState<SearchFilters>({
+    type: '',
+    tag: '',
+    days: '',
+    size: '',
+  });
   const [searchLoading, setSearchLoading] = useState<boolean>(false);
   const [searchResults, setSearchResults] = useState<{
     folders: Folder[];
     files: FileRecord[];
     folderPaths: Record<string, string>;
   } | null>(null);
+
+  // Tags colorés & historique des versions
+  const [allTags, setAllTags] = useState<FileTag[]>([]);
+  const [fileTagsMap, setFileTagsMap] = useState<Record<string, string[]>>({});
+  const [versionsTarget, setVersionsTarget] = useState<FileRecord | null>(null);
+  const [tagsTarget, setTagsTarget] = useState<FileRecord | null>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [sortKey, setSortKey] = useState<SortKey>(readInitialSortKey);
@@ -467,9 +491,20 @@ export function DrivePage({
     }
   }, []);
 
+  const loadTags = useCallback(async () => {
+    try {
+      const res = await api.listTags();
+      setAllTags(res.tags ?? []);
+      setFileTagsMap(res.fileTags ?? {});
+    } catch {
+      // ignore silently
+    }
+  }, []);
+
   useEffect(() => {
     void loadExternalMounts();
-  }, [loadExternalMounts]);
+    void loadTags();
+  }, [loadExternalMounts, loadTags]);
 
   const toggleStar = useCallback(
     async (kind: 'file' | 'folder', id: string, current: boolean, name: string) => {
@@ -537,10 +572,17 @@ export function DrivePage({
     }
   }, [tab, folderId, clearSelection, loadFavorites, loadFolder, loadTrash]);
 
-  // Recherche globale (debounced)
+  const hasActiveFilter = Boolean(filters.type || filters.tag || filters.days || filters.size);
+  const activeFilterCount =
+    (filters.type ? 1 : 0) +
+    (filters.tag ? 1 : 0) +
+    (filters.days ? 1 : 0) +
+    (filters.size ? 1 : 0);
+
+  // Recherche globale & filtrée (debounced)
   useEffect(() => {
     const q = search.trim();
-    if (!q || tab !== 'files') {
+    if ((!q && !hasActiveFilter) || tab !== 'files') {
       setSearchResults(null);
       setSearchLoading(false);
       return;
@@ -549,7 +591,7 @@ export function DrivePage({
     setSearchLoading(true);
     const id = window.setTimeout(() => {
       api
-        .search(q)
+        .search(q, filters)
         .then((res) => {
           if (!active) return;
           setSearchResults({
@@ -564,12 +606,25 @@ export function DrivePage({
         .finally(() => {
           if (active) setSearchLoading(false);
         });
-    }, 200);
+    }, 180);
     return () => {
       active = false;
       window.clearTimeout(id);
     };
-  }, [search, tab, handleApiError]);
+  }, [search, filters, hasActiveFilter, tab, handleApiError]);
+
+  async function handleExtractZip(file: FileRecord) {
+    try {
+      const res = await api.extractZip(file.id);
+      notify(
+        'ok',
+        `« ${file.name} » extraite dans « ${res.folder.name} » (${res.extractedFiles} fichier${res.extractedFiles > 1 ? 's' : ''}).`,
+      );
+      await loadFolder(folderId);
+    } catch (err) {
+      handleApiError(err, "Décompression de l'archive impossible.");
+    }
+  }
 
   // Import de fichiers ou d'arborescences complètes de dossiers
   const handleUploadEntries = useCallback(
@@ -931,7 +986,24 @@ export function DrivePage({
         onClick: () => setEditorState({ open: true, file }),
       });
     }
+    if (file.name.toLowerCase().endsWith('.zip') || file.mimeType === 'application/zip') {
+      items.push({
+        label: "Extraire l'archive (.zip)",
+        icon: <PackageOpen className="h-3.5 w-3.5 text-emerald-400" />,
+        onClick: () => void handleExtractZip(file),
+      });
+    }
     items.push(
+      {
+        label: 'Tags colorés',
+        icon: <Tag className="h-3.5 w-3.5 text-violet-400" />,
+        onClick: () => setTagsTarget(file),
+      },
+      {
+        label: 'Historique des versions',
+        icon: <History className="h-3.5 w-3.5 text-sky-400" />,
+        onClick: () => setVersionsTarget(file),
+      },
       {
         label: file.starred ? 'Retirer des favoris' : 'Ajouter aux favoris',
         icon: (
@@ -1070,7 +1142,7 @@ export function DrivePage({
     });
   }
 
-  const isSearching = tab === 'files' && search.trim().length > 0;
+  const isSearching = tab === 'files' && (search.trim().length > 0 || hasActiveFilter);
   const activeFolders = isSearching ? searchResults?.folders ?? [] : folders;
   const activeFiles = isSearching ? searchResults?.files ?? [] : files;
 
@@ -1400,6 +1472,26 @@ export function DrivePage({
                     )}
                   </div>
 
+                  {/* Bouton Filtres avancés (type, date, taille, tags) */}
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters((v) => !v)}
+                    title="Filtrer par type, date, taille ou tag"
+                    className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+                      showFilters || activeFilterCount > 0
+                        ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                        : 'border-slate-700/70 bg-slate-950/50 text-slate-300 hover:bg-slate-800/70'
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Filtres</span>
+                    {activeFilterCount > 0 && (
+                      <span className="rounded-full bg-sky-500 px-1.5 py-0.2 font-mono text-[10px] font-bold text-slate-950">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+
                   {/* Tri compact */}
                   <div className="flex items-center rounded-xl border border-slate-700/70 bg-slate-950/50 p-0.5 text-[11px]">
                     {(['name', 'date', 'size'] as SortKey[]).map((key) => (
@@ -1506,6 +1598,106 @@ export function DrivePage({
                   </div>
                 </div>
               </div>
+
+              {/* Barre de filtres avancés (type, date, taille, tags colorés) */}
+              {(showFilters || activeFilterCount > 0) && (
+                <div className="cloud-panel flex flex-wrap items-center gap-2 rounded-2xl border p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      [
+                        ['', 'Tous'],
+                        ['image', 'Images'],
+                        ['video', 'Vidéos'],
+                        ['audio', 'Audio'],
+                        ['pdf', 'PDF'],
+                        ['doc', 'Documents'],
+                        ['archive', 'Archives'],
+                      ] as const
+                    ).map(([val, label]) => (
+                      <button
+                        key={val || 'all'}
+                        type="button"
+                        onClick={() => setFilters((f) => ({ ...f, type: val }))}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                          (filters.type || '') === val
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={filters.days || ''}
+                    onChange={(e) =>
+                      setFilters((f) => ({
+                        ...f,
+                        days: e.target.value as SearchFilters['days'],
+                      }))
+                    }
+                    className="rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
+                  >
+                    <option value="">Toutes dates</option>
+                    <option value="7">7 derniers jours</option>
+                    <option value="30">30 derniers jours</option>
+                    <option value="90">90 derniers jours</option>
+                  </select>
+
+                  <select
+                    value={filters.size || ''}
+                    onChange={(e) =>
+                      setFilters((f) => ({
+                        ...f,
+                        size: e.target.value as SearchFilters['size'],
+                      }))
+                    }
+                    className="rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
+                  >
+                    <option value="">Toutes tailles</option>
+                    <option value="small">&lt; 1 Mo</option>
+                    <option value="medium">1 – 50 Mo</option>
+                    <option value="large">&gt; 50 Mo</option>
+                  </select>
+
+                  {allTags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 border-l border-slate-800 pl-2">
+                      {allTags.map((t) => {
+                        const st = tagColorStyle(t.color);
+                        const active = filters.tag === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() =>
+                              setFilters((f) => ({ ...f, tag: active ? '' : t.id }))
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition ${
+                              active
+                                ? `${st.bg} ${st.text} ${st.ring}`
+                                : 'bg-slate-950/50 text-slate-400 ring-slate-800 hover:text-slate-200'
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                            <span>{t.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setFilters({ type: '', tag: '', days: '', size: '' })}
+                      className="ml-auto rounded-lg px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15"
+                    >
+                      Réinitialiser
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Ligne 2 : Fil d'Ariane dédié, propre et cliquable */}
               <nav
@@ -2039,6 +2231,20 @@ export function DrivePage({
                               )}
                               <span>·</span>
                               <span>{formatDate(file.createdAt)}</span>
+                              {(fileTagsMap[file.id] || []).map((tid) => {
+                                const tag = allTags.find((t) => t.id === tid);
+                                if (!tag) return null;
+                                const st = tagColorStyle(tag.color);
+                                return (
+                                  <span
+                                    key={tid}
+                                    className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 text-[10px] font-medium ring-1 ring-inset ${st.bg} ${st.text} ${st.ring}`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                                    {tag.name}
+                                  </span>
+                                );
+                              })}
                             </div>
                           </div>
                         </div>
@@ -2508,6 +2714,32 @@ export function DrivePage({
                                 <span>Éditer</span>
                               </button>
                             )}
+                            {(f.name.toLowerCase().endsWith('.zip') || f.mimeType === 'application/zip') && (
+                              <button
+                                type="button"
+                                onClick={() => void handleExtractZip(f)}
+                                className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                              >
+                                <PackageOpen className="h-3.5 w-3.5" />
+                                <span>Extraire</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setTagsTarget(f)}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <Tag className="h-3.5 w-3.5 text-violet-400" />
+                              <span>Tags</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setVersionsTarget(f)}
+                              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                            >
+                              <History className="h-3.5 w-3.5 text-sky-400" />
+                              <span>Versions</span>
+                            </button>
                             <a
                               href={api.downloadUrl(f.id)}
                               download={f.name}
@@ -3092,6 +3324,33 @@ export function DrivePage({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modale Historique des versions */}
+      {versionsTarget && (
+        <FileVersionsModal
+          file={versionsTarget}
+          onRestored={() => void refreshCurrent()}
+          onNotify={notify}
+          onApiError={handleApiError}
+          onClose={() => setVersionsTarget(null)}
+        />
+      )}
+
+      {/* Modale Tags colorés */}
+      {tagsTarget && (
+        <FileTagsModal
+          file={tagsTarget}
+          allTags={allTags}
+          assignedTagIds={fileTagsMap[tagsTarget.id] || []}
+          onUpdated={(nextTags, nextIds) => {
+            setAllTags(nextTags);
+            setFileTagsMap((prev) => ({ ...prev, [tagsTarget.id]: nextIds }));
+          }}
+          onNotify={notify}
+          onApiError={handleApiError}
+          onClose={() => setTagsTarget(null)}
+        />
       )}
 
       {/* Toast avec bouton Annuler éventuel */}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -517,12 +518,39 @@ func (s *Server) handleEmptyTrash(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"emptied": true, "blobsRemoved": len(keys)})
 }
 
-/* ---------- Recherche globale ---------- */
+/* ---------- Recherche globale & filtrée ---------- */
+
+func matchFileTypeFilter(f db.FileRecord, ftype string) bool {
+	m := strings.ToLower(f.MimeType)
+	ext := strings.ToLower(filepath.Ext(f.Name))
+	switch ftype {
+	case "image":
+		return strings.HasPrefix(m, "image/")
+	case "video":
+		return strings.HasPrefix(m, "video/")
+	case "audio":
+		return strings.HasPrefix(m, "audio/")
+	case "pdf":
+		return m == "application/pdf" || ext == ".pdf"
+	case "archive":
+		return m == "application/zip" || ext == ".zip" || ext == ".tar" || ext == ".gz" || ext == ".tgz" || ext == ".7z" || ext == ".rar"
+	case "doc":
+		return strings.HasPrefix(m, "text/") || m == "application/json" || ext == ".md" || ext == ".txt" || ext == ".csv" || ext == ".docx" || ext == ".xlsx" || ext == ".odt"
+	default:
+		return true
+	}
+}
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(q) == 0 {
+	ftype := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("type")))
+	tagID := strings.TrimSpace(r.URL.Query().Get("tag"))
+	daysStr := strings.TrimSpace(r.URL.Query().Get("days"))
+	sizeFilter := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("size"))) // "small" (<1Mo), "medium" (1-50Mo), "large" (>50Mo)
+
+	hasFilter := ftype != "" || tagID != "" || daysStr != "" || sizeFilter != ""
+	if len(q) == 0 && !hasFilter {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"query":       "",
 			"folders":     []db.Folder{},
@@ -535,10 +563,77 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		q = q[:128]
 	}
 
-	res, err := s.repo.Search(r.Context(), u.ID, q)
+	var res db.SearchResult
+	var err error
+	if len(q) > 0 {
+		res, err = s.repo.Search(r.Context(), u.ID, q)
+	} else {
+		// Recherche filtrée sans texte : parcourt tous les fichiers actifs de l'utilisateur
+		allFiles, fErr := s.repo.ListAllActiveFiles(r.Context())
+		if fErr != nil {
+			err = fErr
+		} else {
+			res.Folders = []db.Folder{}
+			res.Files = []db.FileRecord{}
+			for _, f := range allFiles {
+				if f.UserID == u.ID {
+					res.Files = append(res.Files, f)
+				}
+			}
+		}
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "recherche impossible"})
 		return
+	}
+
+	// Si un filtre de fichier est actif, masque les dossiers et filtre les fichiers
+	if hasFilter {
+		res.Folders = []db.Folder{}
+		var tagSet map[string]bool
+		if tagID != "" {
+			tagSet = make(map[string]bool)
+			if links, lErr := s.repo.ListUserFileTagLinks(r.Context(), u.ID); lErr == nil {
+				for fid, tids := range links {
+					for _, tid := range tids {
+						if tid == tagID {
+							tagSet[fid] = true
+							break
+						}
+					}
+				}
+			}
+		}
+		var minCreated int64
+		if daysStr != "" {
+			if d, pErr := strconv.Atoi(daysStr); pErr == nil && d > 0 {
+				minCreated = time.Now().Add(-time.Duration(d) * 24 * time.Hour).Unix()
+			}
+		}
+
+		filtered := make([]db.FileRecord, 0, len(res.Files))
+		for _, f := range res.Files {
+			if ftype != "" && !matchFileTypeFilter(f, ftype) {
+				continue
+			}
+			if tagSet != nil && !tagSet[f.ID] {
+				continue
+			}
+			if minCreated > 0 && f.CreatedAt < minCreated {
+				continue
+			}
+			if sizeFilter == "small" && f.Size >= 1<<20 {
+				continue
+			}
+			if sizeFilter == "medium" && (f.Size < 1<<20 || f.Size > 50<<20) {
+				continue
+			}
+			if sizeFilter == "large" && f.Size <= 50<<20 {
+				continue
+			}
+			filtered = append(filtered, f)
+		}
+		res.Files = filtered
 	}
 
 	// Construit un index des chemins lisibles ("Documents / Factures") pour situer chaque résultat

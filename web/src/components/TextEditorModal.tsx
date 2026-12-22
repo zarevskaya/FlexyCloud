@@ -35,7 +35,7 @@ function isMarkdownName(name: string): boolean {
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+  const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let key = 0;
@@ -59,6 +59,12 @@ function renderInline(text: string): ReactNode[] {
         <strong key={key++} className="font-semibold text-white">
           {tok.slice(2, -2)}
         </strong>,
+      );
+    } else if (tok.startsWith('~~')) {
+      nodes.push(
+        <del key={key++} className="text-slate-500 line-through">
+          {tok.slice(2, -2)}
+        </del>,
       );
     } else if (tok.startsWith('*')) {
       nodes.push(
@@ -202,6 +208,74 @@ function MarkdownPreview({
         <ul key={`ul-${startIdx}`} className="my-2 space-y-1.5 text-sm">
           {listItems}
         </ul>,
+      );
+      continue;
+    }
+
+    // Liste numérotée (1. 2. 3.)
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const olItems: ReactNode[] = [];
+      const startIdx = i;
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        const idx = i;
+        const text = lines[i].replace(/^\s*\d+\.\s+/, '');
+        olItems.push(
+          <li key={`oli-${idx}`} className="text-slate-200">
+            {renderInline(text)}
+          </li>,
+        );
+        i++;
+      }
+      blocks.push(
+        <ol key={`ol-${startIdx}`} className="my-2 list-decimal space-y-1 pl-5 text-sm">
+          {olItems}
+        </ol>,
+      );
+      continue;
+    }
+
+    // Tableau Markdown (| Col 1 | Col 2 |)
+    if (line.trim().startsWith('|') && i + 1 < lines.length && /^\|?[\s:-]+\|/.test(lines[i + 1].trim())) {
+      const parseRow = (row: string) =>
+        row
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+      const headers = parseRow(line);
+      const startIdx = i;
+      i += 2; // saute l'en-tête et le séparateur
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        bodyRows.push(parseRow(lines[i]));
+        i++;
+      }
+      blocks.push(
+        <div key={`tbl-${startIdx}`} className="my-3 overflow-x-auto rounded-xl border border-slate-800">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead className="bg-slate-900/80 text-slate-300">
+              <tr>
+                {headers.map((h, ci) => (
+                  <th key={ci} className="border-b border-slate-800 px-3 py-2 font-semibold">
+                    {renderInline(h)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {bodyRows.map((r, ri) => (
+                <tr key={ri} className="hover:bg-slate-900/40">
+                  {r.map((cell, ci) => (
+                    <td key={ci} className="px-3 py-2 text-slate-200">
+                      {renderInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       );
       continue;
     }
