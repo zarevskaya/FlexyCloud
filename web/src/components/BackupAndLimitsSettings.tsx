@@ -194,11 +194,12 @@ export function EncryptedConfigBackupCard({
         </div>
         <div>
           <h2 className="text-sm font-semibold text-white">
-            Sauvegarde chiffrée &amp; Restauration de la configuration
+            Sauvegarde chiffrée &amp; Restauration (Paramètres + Base de données)
           </h2>
           <p className="text-[11px] text-slate-400">
-            Exporte/restaure en AES-256-GCM (Argon2id) tous les paramètres, comptes et montages
-            S3 / SFTP / WebDAV — sans les fichiers stockés dans le cloud.
+            Exporte et restaure en un seul fichier chiffré AES-256-GCM (Argon2id) tous les
+            paramètres, comptes, montages S3 / SFTP / WebDAV et un instantané cohérent de la base
+            SQLite — sans les fichiers envoyés dans le cloud.
           </p>
         </div>
       </div>

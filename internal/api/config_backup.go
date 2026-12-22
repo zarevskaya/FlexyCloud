@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -96,21 +98,23 @@ type backupWebDAVMount struct {
 }
 
 type configBackupPayload struct {
-	ExportedAt   int64               `json:"exportedAt"`
-	AppVersion   string              `json:"appVersion"`
-	AppSettings  map[string]string   `json:"appSettings"`
-	Users        []backupUser        `json:"users"`
-	S3Mounts     []backupS3Mount     `json:"s3Mounts"`
-	SFTPMounts   []backupSFTPMount   `json:"sftpMounts"`
-	WebDAVMounts []backupWebDAVMount `json:"webdavMounts"`
+	ExportedAt         int64               `json:"exportedAt"`
+	AppVersion         string              `json:"appVersion"`
+	AppSettings        map[string]string   `json:"appSettings"`
+	Users              []backupUser        `json:"users"`
+	S3Mounts           []backupS3Mount     `json:"s3Mounts"`
+	SFTPMounts         []backupSFTPMount   `json:"sftpMounts"`
+	WebDAVMounts       []backupWebDAVMount `json:"webdavMounts"`
+	SQLiteBackupBase64 string              `json:"sqliteBackupBase64,omitempty"`
 }
 
 type restoreSummary struct {
-	SettingsRestored int `json:"settingsRestored"`
-	UsersRestored    int `json:"usersRestored"`
-	S3Restored       int `json:"s3Restored"`
-	SFTPRestored     int `json:"sftpRestored"`
-	WebDAVRestored   int `json:"webdavRestored"`
+	SettingsRestored    int  `json:"settingsRestored"`
+	UsersRestored       int  `json:"usersRestored"`
+	S3Restored          int  `json:"s3Restored"`
+	SFTPRestored        int  `json:"sftpRestored"`
+	WebDAVRestored      int  `json:"webdavRestored"`
+	HasDatabaseSnapshot bool `json:"hasDatabaseSnapshot"`
 }
 
 func encryptConfigBackup(payload configBackupPayload, passphrase string) ([]byte, error) {
@@ -349,19 +353,39 @@ func (s *Server) buildConfigBackupPayload(ctx context.Context) (configBackupPayl
 		})
 	}
 
+	// Instantané cohérent à chaud de la base SQLite (sans les fichiers binaires du stockage)
+	var sqliteB64 string
+	tmpDir := os.TempDir()
+	if s.cfg.DataDir != "" {
+		cacheDir := filepath.Join(s.cfg.DataDir, "cache")
+		if mkErr := os.MkdirAll(cacheDir, 0o700); mkErr == nil {
+			tmpDir = cacheDir
+		}
+	}
+	tmpDB := filepath.Join(tmpDir, "fc-snap-"+uuid.NewString()+".db")
+	if bErr := s.repo.BackupTo(ctx, tmpDB); bErr == nil {
+		if rawDB, rErr := os.ReadFile(tmpDB); rErr == nil && len(rawDB) <= maxBackupPayload/2 {
+			sqliteB64 = base64.StdEncoding.EncodeToString(rawDB)
+		}
+	}
+	_ = os.Remove(tmpDB)
+
 	return configBackupPayload{
-		ExportedAt:   time.Now().Unix(),
-		AppVersion:   AppVersion,
-		AppSettings:  cleanSettings,
-		Users:        users,
-		S3Mounts:     s3Mounts,
-		SFTPMounts:   sftpMounts,
-		WebDAVMounts: wdMounts,
+		ExportedAt:         time.Now().Unix(),
+		AppVersion:         AppVersion,
+		AppSettings:        cleanSettings,
+		Users:              users,
+		S3Mounts:           s3Mounts,
+		SFTPMounts:         sftpMounts,
+		WebDAVMounts:       wdMounts,
+		SQLiteBackupBase64: sqliteB64,
 	}, nil
 }
 
 func (s *Server) applyConfigBackupPayload(ctx context.Context, payload configBackupPayload, ownerAdminID string) (restoreSummary, *db.User, error) {
-	var sum restoreSummary
+	sum := restoreSummary{
+		HasDatabaseSnapshot: payload.SQLiteBackupBase64 != "",
+	}
 
 	// 1. Restaurer les réglages globaux d'instance
 	for k, v := range payload.AppSettings {

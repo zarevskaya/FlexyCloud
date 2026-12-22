@@ -4,8 +4,6 @@ import {
   Activity,
   Check,
   Copy,
-  Database,
-  Download,
   HardDrive,
   KeyRound,
   Laptop,
@@ -178,7 +176,6 @@ export function SettingsView({
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [trashRetentionDays, setTrashRetentionDays] = useState<number>(30);
   const [loadingAudit, setLoadingAudit] = useState(true);
-  const [backingUpDB, setBackingUpDB] = useState(false);
 
   // Admin utilisateurs
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
@@ -1031,47 +1028,6 @@ export function SettingsView({
           onNotify={onNotify}
           onApiError={onApiError}
         />
-      )}
-      {user.role === 'admin' && (
-        <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400">
-                <Database className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-white">
-                  Sauvegarde à chaud de la base SQLite
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Télécharge une copie cohérente et compactée de <code className="text-slate-300">cloud.db</code>{' '}
-                  via <code className="text-slate-300">VACUUM INTO</code> sans arrêter le serveur.
-                  Pensez aussi à sauvegarder <code className="text-slate-300">./data/storage/</code>.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={backingUpDB}
-              onClick={async () => {
-                setBackingUpDB(true);
-                try {
-                  const filename = await api.adminDownloadDBBackup();
-                  onNotify('ok', `Sauvegarde téléchargée (${filename}).`);
-                  void loadAudit(auditScope);
-                } catch (err) {
-                  onApiError(err, 'Téléchargement de la sauvegarde impossible.');
-                } finally {
-                  setBackingUpDB(false);
-                }
-              }}
-              className="flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-60 sm:self-auto"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>{backingUpDB ? 'Génération…' : 'Télécharger la base (.db)'}</span>
-            </button>
-          </div>
-        </section>
       )}
       <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg">
         <div className="mb-4 flex flex-col justify-between gap-3 border-b border-slate-800/80 pb-3.5 sm:flex-row sm:items-center">
