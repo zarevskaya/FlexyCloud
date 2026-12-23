@@ -113,12 +113,7 @@ export function DriveSidebar({
               <Cloud className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-semibold text-white">{branding.appName}</span>
-                <span className="shrink-0 rounded-md bg-slate-800/80 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-400">
-                  v{appVersion}
-                </span>
-              </div>
+              <div className="truncate text-sm font-semibold text-white">{branding.appName}</div>
               <div className="truncate text-[11px] text-slate-400">{branding.subtitle}</div>
             </div>
           </button>
@@ -328,6 +323,9 @@ export function DriveSidebar({
             >
               <LogOut className="h-4 w-4" />
             </button>
+          </div>
+          <div className="pt-1 text-center font-mono text-[10px] text-slate-500/80">
+            v{appVersion}
           </div>
         </div>
       </aside>
