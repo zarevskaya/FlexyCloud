@@ -77,6 +77,9 @@ func main() {
 
 	handler := api.NewServer(cfg, repo, store, authMgr, logger)
 
+	// Planificateur de synchronisations (S3 / SFTP / WebDAV)
+	go handler.StartSyncScheduler(ctx)
+
 	// Maintenance périodique : purge auto de la corbeille expirée + élagage anciens logs d'audit
 	go func() {
 		handler.RunMaintenance(ctx)

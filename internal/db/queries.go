@@ -322,6 +322,20 @@ type Repository interface {
 	ListRecentFiles(ctx context.Context, userID string, limit int) ([]FileRecord, error)
 	GetAdminGlobalStats(ctx context.Context, now int64) (AdminGlobalStats, error)
 	BackupTo(ctx context.Context, destPath string) error
+
+	CreateSyncJob(ctx context.Context, j SyncJob) error
+	GetSyncJob(ctx context.Context, id string) (SyncJob, error)
+	ListSyncJobsByUser(ctx context.Context, userID string) ([]SyncJob, error)
+	ListEnabledSyncJobs(ctx context.Context) ([]SyncJob, error)
+	UpdateSyncJob(ctx context.Context, j SyncJob) error
+	UpdateSyncJobStatus(ctx context.Context, id, status, errMsg, summary string, runAt *int64) error
+	DeleteSyncJob(ctx context.Context, userID, id string) error
+	ListSyncState(ctx context.Context, jobID string) ([]SyncStateEntry, error)
+	UpsertSyncState(ctx context.Context, e SyncStateEntry) error
+	DeleteSyncState(ctx context.Context, jobID, relPath string) error
+	CreateSyncRun(ctx context.Context, run SyncRun) error
+	FinishSyncRun(ctx context.Context, run SyncRun) error
+	ListSyncRuns(ctx context.Context, jobID string, limit int) ([]SyncRun, error)
 }
 
 type SQLiteRepo struct {

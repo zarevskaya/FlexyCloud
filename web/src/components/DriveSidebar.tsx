@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  RefreshCw,
   Server,
   Settings,
   Share2,
@@ -26,6 +27,7 @@ export type DriveTabMode =
   | 'files'
   | 'favorites'
   | 'shares'
+  | 'sync'
   | 'trash'
   | 'settings'
   | 's3'
@@ -126,6 +128,7 @@ export function DriveSidebar({
                 { id: 'files', label: 'Mes fichiers', Icon: FolderOpen },
                 { id: 'favorites', label: 'Favoris', Icon: Star, badge: starredCount },
                 { id: 'shares', label: 'Partages', Icon: Share2 },
+                { id: 'sync', label: 'Synchronisations', Icon: RefreshCw },
                 { id: 'trash', label: 'Corbeille', Icon: Trash2, badge: trashCount },
                 { id: 'settings', label: 'Paramètres', Icon: Settings },
               ] as Array<{ id: DriveTabMode; label: string; Icon: typeof FolderOpen; badge?: number }>
@@ -386,6 +389,16 @@ export function DriveSidebar({
               title="Partages"
             >
               <Share2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab('sync')}
+              className={`rounded-lg p-1.5 text-xs ${
+                tab === 'sync' ? 'bg-slate-800 text-sky-300' : 'text-slate-400'
+              }`}
+              title="Synchronisations"
+            >
+              <RefreshCw className="h-4 w-4" />
             </button>
             <button
               type="button"

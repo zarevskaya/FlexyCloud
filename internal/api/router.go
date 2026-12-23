@@ -41,6 +41,7 @@ type Server struct {
 	thumbs    *thumb.Cache
 	davLocks  *davLockManager
 	s3Secrets *s3mount.SecretBox
+	syncMgr   *syncManager
 	startedAt time.Time
 	log       *slog.Logger
 	mux       *http.ServeMux
@@ -69,6 +70,7 @@ func NewServer(cfg config.Config, repo db.Repository, store storage.StorageBacke
 		thumbs:    tc,
 		davLocks:  newDAVLockManager(),
 		s3Secrets: s3Box,
+		syncMgr:   newSyncManager(),
 		startedAt: time.Now(),
 		log:       log,
 		mux:       http.NewServeMux(),
@@ -237,6 +239,14 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/v1/webdav-mounts/{id}/rename", s.requireAuth(http.HandlerFunc(s.handleWebDAVMountRename)))
 	s.mux.Handle("PUT /api/v1/webdav-mounts/{id}/text", s.requireAuth(http.HandlerFunc(s.handleWebDAVMountPutText)))
 	s.mux.Handle("DELETE /api/v1/webdav-mounts/{id}/entry", s.requireAuth(http.HandlerFunc(s.handleWebDAVMountDelete)))
+
+	// Synchronisations planifiées / temps réel (uni & bidirectionnelles, chiffrées)
+	s.mux.Handle("GET /api/v1/sync-jobs", s.requireAuth(http.HandlerFunc(s.handleListSyncJobs)))
+	s.mux.Handle("POST /api/v1/sync-jobs", s.requireAuth(http.HandlerFunc(s.handleCreateSyncJob)))
+	s.mux.Handle("PATCH /api/v1/sync-jobs/{id}", s.requireAuth(http.HandlerFunc(s.handleUpdateSyncJob)))
+	s.mux.Handle("DELETE /api/v1/sync-jobs/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteSyncJob)))
+	s.mux.Handle("POST /api/v1/sync-jobs/{id}/run", s.requireAuth(http.HandlerFunc(s.handleRunSyncJob)))
+	s.mux.Handle("GET /api/v1/sync-jobs/{id}/runs", s.requireAuth(http.HandlerFunc(s.handleListSyncJobRuns)))
 
 	// Service WebDAV opt-in (désactivé par défaut tant que non activé dans Paramètres)
 	s.mux.HandleFunc("/dav", s.handleWebDAV)

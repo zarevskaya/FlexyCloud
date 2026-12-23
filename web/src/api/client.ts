@@ -1849,4 +1849,100 @@ export const api = {
       xhr.send(form);
     });
   },
+
+  /* ---------- Synchronisations uni / bidirectionnelles & chiffrées ---------- */
+
+  listSyncJobs(): Promise<{ jobs: SyncJob[] }> {
+    return request<{ jobs: SyncJob[] }>('/api/v1/sync-jobs');
+  },
+
+  createSyncJob(payload: SyncJobInput): Promise<SyncJob> {
+    return request<SyncJob>('/api/v1/sync-jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSyncJob(id: string, payload: Partial<SyncJobInput>): Promise<SyncJob> {
+    return request<SyncJob>(`/api/v1/sync-jobs/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteSyncJob(id: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/v1/sync-jobs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  runSyncJob(id: string): Promise<{ started: boolean; jobId: string }> {
+    return request<{ started: boolean; jobId: string }>(
+      `/api/v1/sync-jobs/${encodeURIComponent(id)}/run`,
+      { method: 'POST' },
+    );
+  },
+
+  listSyncJobRuns(id: string): Promise<{ runs: SyncRun[] }> {
+    return request<{ runs: SyncRun[] }>(`/api/v1/sync-jobs/${encodeURIComponent(id)}/runs`);
+  },
 };
+
+export interface SyncJob {
+  id: string;
+  userId: string;
+  name: string;
+  localFolderId: string | null;
+  localFolderName: string;
+  targetType: 's3' | 'sftp' | 'webdav';
+  targetMountId: string;
+  targetMountName: string;
+  targetPath: string;
+  direction: 'push' | 'pull' | 'bi';
+  deleteMirror: boolean;
+  conflictPolicy: 'keep_both' | 'newest' | 'local' | 'remote';
+  encryptMode: 'none' | 'content' | 'full';
+  hasEncryptKey: boolean;
+  scheduleMinutes: number;
+  autoOnChange: boolean;
+  enabled: boolean;
+  lastRunAt: number | null;
+  lastStatus: '' | 'running' | 'ok' | 'error';
+  lastError: string;
+  lastSummary: string;
+  running: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SyncJobInput {
+  name: string;
+  localFolderId: string | null;
+  targetType: 's3' | 'sftp' | 'webdav';
+  targetMountId: string;
+  targetPath: string;
+  direction: 'push' | 'pull' | 'bi';
+  deleteMirror: boolean;
+  conflictPolicy: 'keep_both' | 'newest' | 'local' | 'remote';
+  encryptMode: 'none' | 'content' | 'full';
+  encryptPassword?: string;
+  scheduleMinutes: number;
+  autoOnChange: boolean;
+  enabled?: boolean;
+}
+
+export interface SyncRun {
+  id: string;
+  jobId: string;
+  trigger: 'manual' | 'schedule' | 'auto';
+  status: 'running' | 'ok' | 'error';
+  uploaded: number;
+  downloaded: number;
+  deleted: number;
+  conflicts: number;
+  skipped: number;
+  bytesTransferred: number;
+  errorMsg: string;
+  startedAt: number;
+  finishedAt: number | null;
+}

@@ -144,6 +144,7 @@ func (s *Server) handleCreateTextFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "enregistrement impossible"})
 		return
 	}
+	s.notifySyncChange(u.ID, rec.FolderID)
 	writeJSON(w, http.StatusCreated, rec)
 }
 
@@ -227,5 +228,6 @@ func (s *Server) handleUpdateFileContent(w http.ResponseWriter, r *http.Request)
 			s.thumbs.Delete(oldKey)
 		}
 	}
+	s.notifySyncChange(u.ID, updated.FolderID)
 	writeJSON(w, http.StatusOK, updated)
 }

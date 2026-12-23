@@ -89,6 +89,9 @@ const ShareModal = lazy(() =>
 const SharesView = lazy(() =>
   import('../components/SharesView').then((m) => ({ default: m.SharesView })),
 );
+const SyncView = lazy(() =>
+  import('../components/SyncView').then((m) => ({ default: m.SyncView })),
+);
 const DashboardView = lazy(() =>
   import('../components/DashboardView').then((m) => ({ default: m.DashboardView })),
 );
@@ -2959,6 +2962,16 @@ export function DrivePage({
         ) : tab === 'shares' ? (
           <Suspense fallback={<ViewFallback />}>
             <SharesView onNotify={notify} onApiError={handleApiError} />
+          </Suspense>
+        ) : tab === 'sync' ? (
+          <Suspense fallback={<ViewFallback />}>
+            <SyncView
+              s3Mounts={s3Mounts}
+              sftpMounts={sftpMounts}
+              webdavMounts={webdavMounts}
+              onNotify={notify}
+              onApiError={handleApiError}
+            />
           </Suspense>
         ) : tab === 'settings' ? (
           <Suspense fallback={<ViewFallback />}>

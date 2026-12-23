@@ -332,6 +332,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "enregistrement en base impossible"})
 			return
 		}
+		s.notifySyncChange(u.ID, rec.FolderID)
 		writeJSON(w, http.StatusCreated, rec)
 		return
 	}
@@ -393,6 +394,7 @@ func (s *Server) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "mise à la corbeille impossible"})
 		return
 	}
+	s.notifySyncChange(u.ID, nil)
 	writeJSON(w, http.StatusOK, map[string]bool{"trashed": true})
 }
 
