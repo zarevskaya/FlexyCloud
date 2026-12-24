@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -134,5 +137,61 @@ func (s *Server) RunMaintenance(ctx context.Context) (purgedBlobs int) {
 		s.log.Warn("élagage journal audit échoué", "error", err)
 	}
 	s.RunScheduledAntivirusScan(ctx)
+	s.runAutoDBBackupIfDue(ctx, now)
 	return purgedBlobs
+}
+
+// runAutoDBBackupIfDue crée une sauvegarde SQLite quotidienne dans <DataDir>/backups/
+// (une fois par jour UTC) et ne conserve que les 7 plus récentes.
+func (s *Server) runAutoDBBackupIfDue(ctx context.Context, now time.Time) {
+	if strings.TrimSpace(s.cfg.DataDir) == "" {
+		return
+	}
+	backupDir := filepath.Join(s.cfg.DataDir, "backups")
+	targetName := "flexycloud-auto-" + now.UTC().Format("2006-01-02") + ".db"
+	targetPath := filepath.Join(backupDir, targetName)
+	if _, err := os.Stat(targetPath); err == nil {
+		return
+	}
+	if err := os.MkdirAll(backupDir, 0o750); err != nil {
+		if s.log != nil {
+			s.log.Warn("création dossier sauvegardes auto échouée", "dir", backupDir, "error", err)
+		}
+		return
+	}
+	tmpPath := targetPath + ".tmp"
+	_ = os.Remove(tmpPath)
+	if err := s.repo.BackupTo(ctx, tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		if s.log != nil {
+			s.log.Warn("sauvegarde auto SQLite échouée", "error", err)
+		}
+		return
+	}
+	_ = os.Chmod(tmpPath, 0o600)
+	if err := os.Rename(tmpPath, targetPath); err != nil {
+		_ = os.Remove(tmpPath)
+		if s.log != nil {
+			s.log.Warn("finalisation sauvegarde auto SQLite échouée", "error", err)
+		}
+		return
+	}
+	if s.log != nil {
+		s.log.Info("sauvegarde auto SQLite créée", "path", targetPath)
+	}
+	entries, err := os.ReadDir(backupDir)
+	if err != nil {
+		return
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), "flexycloud-auto-") && strings.HasSuffix(e.Name(), ".db") {
+			files = append(files, e.Name())
+		}
+	}
+	sort.Strings(files)
+	for len(files) > 7 {
+		_ = os.Remove(filepath.Join(backupDir, files[0]))
+		files = files[1:]
+	}
 }
