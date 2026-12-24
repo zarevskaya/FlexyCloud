@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -42,13 +43,60 @@ func Version(ctx context.Context, addr string) (string, error) {
 	return simpleCmd(ctx, addr, "zVERSION\x00")
 }
 
+var blockedIMDSPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix("fe80::/10"),
+	netip.MustParsePrefix("fd00:ec2::254/128"),
+}
+
+func isBlockedIMDSIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsValid() || ip.IsUnspecified() || ip.IsMulticast() {
+		return true
+	}
+	for _, p := range blockedIMDSPrefixes {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func safeDialClamAV(ctx context.Context, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil || len(ips) == 0 {
+		return nil, fmt.Errorf("résolution DNS impossible pour %q", host)
+	}
+	var allowed []netip.Addr
+	for _, ip := range ips {
+		ip = ip.Unmap()
+		if isBlockedIMDSIP(ip) {
+			return nil, errors.New("adresse réseau réservée bloquée (protection anti-SSRF)")
+		}
+		allowed = append(allowed, ip)
+	}
+	d := net.Dialer{Timeout: dialTimeout}
+	var lastErr error
+	for _, ip := range allowed {
+		conn, derr := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
+		if derr == nil {
+			return conn, nil
+		}
+		lastErr = derr
+	}
+	return nil, lastErr
+}
+
 func simpleCmd(ctx context.Context, addr, cmd string) (string, error) {
 	addr = strings.TrimSpace(addr)
 	if addr == "" {
 		return "", errors.New("adresse ClamAV vide")
 	}
-	d := net.Dialer{Timeout: dialTimeout}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := safeDialClamAV(ctx, addr)
 	if err != nil {
 		return "", fmt.Errorf("connexion ClamAV (%s) impossible : %w", addr, err)
 	}
@@ -76,8 +124,7 @@ func ScanReader(ctx context.Context, addr string, r io.Reader) (Result, error) {
 	if addr == "" {
 		return Result{}, errors.New("adresse ClamAV vide")
 	}
-	d := net.Dialer{Timeout: dialTimeout}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := safeDialClamAV(ctx, addr)
 	if err != nil {
 		return Result{}, fmt.Errorf("connexion ClamAV (%s) impossible : %w", addr, err)
 	}

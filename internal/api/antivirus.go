@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -217,7 +219,13 @@ func (s *Server) sendAlert(ctx context.Context, cfg NotifyConfig, title, message
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			DialContext: safeAlertDialContext,
+		},
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -226,6 +234,54 @@ func (s *Server) sendAlert(ctx context.Context, cfg NotifyConfig, title, message
 		return fmt.Errorf("serveur de notification a répondu HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+var blockedIMDSPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix("fe80::/10"),
+	netip.MustParsePrefix("fd00:ec2::254/128"),
+}
+
+func isBlockedIMDSIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsValid() || ip.IsUnspecified() || ip.IsMulticast() {
+		return true
+	}
+	for _, p := range blockedIMDSPrefixes {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func safeAlertDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil || len(ips) == 0 {
+		return nil, fmt.Errorf("résolution DNS impossible pour %q", host)
+	}
+	var allowed []netip.Addr
+	for _, ip := range ips {
+		ip = ip.Unmap()
+		if isBlockedIMDSIP(ip) {
+			return nil, fmt.Errorf("adresse réseau réservée bloquée (protection anti-SSRF)")
+		}
+		allowed = append(allowed, ip)
+	}
+	d := &net.Dialer{Timeout: 5 * time.Second}
+	var lastErr error
+	for _, ip := range allowed {
+		conn, derr := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if derr == nil {
+			return conn, nil
+		}
+		lastErr = derr
+	}
+	return nil, lastErr
 }
 
 // scanUploadedBlob vérifie un fichier tout juste uploadé si ClamAV est activé + ScanOnUpload.

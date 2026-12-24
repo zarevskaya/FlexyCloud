@@ -340,6 +340,21 @@ func (s *Server) handlePublicShareUnlock(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]bool{"unlocked": true})
 }
 
+func shouldCountShareDownload(rangeHeader string) bool {
+	rng := strings.TrimSpace(rangeHeader)
+	if rng == "" {
+		return true
+	}
+	lower := strings.ToLower(rng)
+	if !strings.HasPrefix(lower, "bytes=") {
+		return true
+	}
+	spec := strings.TrimSpace(strings.TrimPrefix(lower, "bytes="))
+	firstRange, _, _ := strings.Cut(spec, ",")
+	start, _, hasDash := strings.Cut(strings.TrimSpace(firstRange), "-")
+	return hasDash && strings.TrimSpace(start) == "0"
+}
+
 func (s *Server) handlePublicShareDownload(w http.ResponseWriter, r *http.Request) {
 	sh, ok := s.resolveActiveShare(w, r)
 	if !ok {
@@ -350,7 +365,7 @@ func (s *Server) handlePublicShareDownload(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	shouldCount := r.Header.Get("Range") == ""
+	shouldCount := shouldCountShareDownload(r.Header.Get("Range"))
 
 	// Cas 1 : fichier unique partagé
 	if sh.Kind == "file" && sh.FileID != nil {

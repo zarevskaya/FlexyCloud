@@ -451,6 +451,10 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	return readJSONLimit(w, r, dst, 64*1024)
+}
+
+func readJSONLimit(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) error {
 	if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
 		return errors.New("Content-Type application/json requis")
 	}
@@ -459,7 +463,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	_ = rc.SetReadDeadline(time.Now().Add(15 * time.Second))
 	defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
 
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil && !errors.Is(err, io.EOF) {
 		return err

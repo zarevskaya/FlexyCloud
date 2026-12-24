@@ -27,7 +27,8 @@ var (
 	ErrAuthBusy     = errors.New("serveur occupé, réessayez dans quelques instants")
 )
 
-func acquireArgonSlot() (func(), bool) {
+// AcquireArgonSlot réserve un slot de calcul Argon2id pour plafonner la mémoire utilisée.
+func AcquireArgonSlot() (func(), bool) {
 	select {
 	case argonSem <- struct{}{}:
 		return func() { <-argonSem }, true
@@ -41,6 +42,10 @@ func acquireArgonSlot() (func(), bool) {
 	case <-timer.C:
 		return nil, false
 	}
+}
+
+func acquireArgonSlot() (func(), bool) {
+	return AcquireArgonSlot()
 }
 
 // HashPassword hache un mot de passe avec Argon2id au format standard PHC.

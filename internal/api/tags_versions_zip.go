@@ -247,6 +247,12 @@ func (s *Server) handleExtractZip(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
+		if _, blocked := s.scanUploadedBlob(ctx, r, u, fileName, storageKey); blocked {
+			_ = s.store.Delete(ctx, storageKey)
+			skipped++
+			continue
+		}
+
 		pid := parentID
 		rec := db.FileRecord{
 			ID:         uuid.NewString(),

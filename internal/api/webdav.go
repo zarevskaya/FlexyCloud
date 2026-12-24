@@ -619,6 +619,12 @@ func (s *Server) davPut(w http.ResponseWriter, r *http.Request, u db.User, segs 
 		}
 	}
 
+	if sig, blocked := s.scanUploadedBlob(r.Context(), r, u, name, newKey); blocked {
+		_ = s.store.Delete(r.Context(), newKey)
+		http.Error(w, "fichier bloqué par l'antivirus : "+sig, http.StatusUnprocessableEntity)
+		return
+	}
+
 	if existing != nil {
 		oldKey, _, err := s.repo.UpdateFileContent(r.Context(), u.ID, existing.ID, newKey, written, shaHex)
 		if err != nil {
@@ -632,6 +638,7 @@ func (s *Server) davPut(w http.ResponseWriter, r *http.Request, u db.User, segs 
 				s.thumbs.Delete(oldKey)
 			}
 		}
+		s.notifySyncChange(u.ID, parentID)
 		w.Header().Set("ETag", fmt.Sprintf(`"%s"`, shaHex))
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -657,6 +664,7 @@ func (s *Server) davPut(w http.ResponseWriter, r *http.Request, u db.User, segs 
 		http.Error(w, "enregistrement impossible", http.StatusInternalServerError)
 		return
 	}
+	s.notifySyncChange(u.ID, parentID)
 	w.Header().Set("ETag", fmt.Sprintf(`"%s"`, shaHex))
 	w.WriteHeader(http.StatusCreated)
 }
@@ -809,7 +817,7 @@ func (s *Server) davMove(w http.ResponseWriter, r *http.Request, u db.User, segs
 	if srcNode.isDir {
 		if _, err := s.repo.UpdateFolder(r.Context(), u.ID, srcNode.folder.ID, destName, destParentID, srcNode.folder.Color); err != nil {
 			if errors.Is(err, db.ErrCycle) || errors.Is(err, db.ErrConflict) {
-				http.Error(w, err.Error(), http.StatusConflict)
+				http.Error(w, "conflit ou cycle de dossiers", http.StatusConflict)
 				return
 			}
 			http.Error(w, "déplacement impossible", http.StatusInternalServerError)
@@ -818,7 +826,7 @@ func (s *Server) davMove(w http.ResponseWriter, r *http.Request, u db.User, segs
 	} else {
 		if _, err := s.repo.UpdateFile(r.Context(), u.ID, srcNode.file.ID, destName, destParentID); err != nil {
 			if errors.Is(err, db.ErrConflict) {
-				http.Error(w, err.Error(), http.StatusConflict)
+				http.Error(w, "conflit de nom", http.StatusConflict)
 				return
 			}
 			http.Error(w, "déplacement impossible", http.StatusInternalServerError)
@@ -833,6 +841,18 @@ func (s *Server) davMove(w http.ResponseWriter, r *http.Request, u db.User, segs
 	}
 }
 
+func isSameOrSubpath(parent, target []string) bool {
+	if len(target) < len(parent) {
+		return false
+	}
+	for i := range parent {
+		if parent[i] != target[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) davCopy(w http.ResponseWriter, r *http.Request, u db.User, segs []string) {
 	if len(segs) == 0 {
 		http.Error(w, "impossible de copier la racine", http.StatusForbidden)
@@ -843,6 +863,10 @@ func (s *Server) davCopy(w http.ResponseWriter, r *http.Request, u db.User, segs
 		http.Error(w, "destination invalide", http.StatusBadRequest)
 		return
 	}
+	if strings.Join(segs, "/") == strings.Join(destSegs, "/") {
+		http.Error(w, "source et destination identiques", http.StatusForbidden)
+		return
+	}
 	srcNode, err := s.resolveDAVNode(r.Context(), u.ID, segs)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
@@ -850,6 +874,10 @@ func (s *Server) davCopy(w http.ResponseWriter, r *http.Request, u db.User, segs
 			return
 		}
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
+		return
+	}
+	if srcNode.isDir && isSameOrSubpath(segs, destSegs) {
+		http.Error(w, "impossible de copier un dossier dans lui-même ou un sous-dossier", http.StatusForbidden)
 		return
 	}
 	destParentID, destLeaf, err := s.resolveDAVParent(r.Context(), u.ID, destSegs)
@@ -884,13 +912,17 @@ func (s *Server) davCopy(w http.ResponseWriter, r *http.Request, u db.User, segs
 
 	if srcNode.isDir {
 		if err := s.copyFolderRecursive(r.Context(), u, srcNode.folder.ID, destParentID, destName, 0); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			if strings.Contains(err.Error(), "quota") {
+				http.Error(w, "quota dépassé", http.StatusInsufficientStorage)
+				return
+			}
+			http.Error(w, "copie impossible", http.StatusInternalServerError)
 			return
 		}
 	} else {
 		if err := s.copySingleFile(r.Context(), u, *srcNode.file, destParentID, destName); err != nil {
 			if strings.Contains(err.Error(), "quota") {
-				http.Error(w, err.Error(), http.StatusInsufficientStorage)
+				http.Error(w, "quota dépassé", http.StatusInsufficientStorage)
 				return
 			}
 			http.Error(w, "copie impossible", http.StatusInternalServerError)

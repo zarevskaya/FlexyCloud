@@ -195,6 +195,12 @@ func decryptConfigBackup(raw []byte, passphrase string) (configBackupPayload, er
 		return configBackupPayload{}, errors.New("données chiffrées invalides")
 	}
 
+	release, ok := auth.AcquireArgonSlot()
+	if !ok {
+		return configBackupPayload{}, auth.ErrAuthBusy
+	}
+	defer release()
+
 	key := argon2.IDKey([]byte(passphrase), salt, env.KDFTime, env.KDFMemory, env.KDFThreads, 32)
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -610,7 +616,7 @@ func (s *Server) handleAdminExportConfigBackup(w http.ResponseWriter, r *http.Re
 	var body struct {
 		Passphrase string `json:"passphrase"`
 	}
-	if err := readJSON(w, r, &body); err != nil {
+	if err := readJSONLimit(w, r, &body, maxBackupPayload+64*1024); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
 		return
 	}
@@ -648,7 +654,7 @@ func (s *Server) handleAdminRestoreConfigBackup(w http.ResponseWriter, r *http.R
 		Passphrase string `json:"passphrase"`
 		Backup     string `json:"backup"`
 	}
-	if err := readJSON(w, r, &body); err != nil {
+	if err := readJSONLimit(w, r, &body, maxBackupPayload+64*1024); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
 		return
 	}
@@ -700,7 +706,7 @@ func (s *Server) handleSetupRestore(w http.ResponseWriter, r *http.Request) {
 		Passphrase string `json:"passphrase"`
 		Backup     string `json:"backup"`
 	}
-	if err := readJSON(w, r, &body); err != nil {
+	if err := readJSONLimit(w, r, &body, maxBackupPayload+64*1024); err != nil {
 		s.limiter.Release("setup:" + ip)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
 		return

@@ -2,11 +2,11 @@
 
 <h1 align="center">FlexyCloud</h1>
 
-<p align="center">Stockage cloud personnel léger, rapide et auto-hébergé dans un seul binaire Go.<br>
-Frontend React embarqué · SQLite WAL sans CGO · stockage streaming par UUID.</p>
+<p align="center">Votre cloud personnel léger, rapide et auto-hébergé dans un seul conteneur.<br>
+Stockez, éditez, partagez et synchronisez vos fichiers depuis votre navigateur, votre mobile ou votre explorateur de fichiers.</p>
 
 <p align="center">
-  <a href="https://github.com/zarevskaya/FlexyCloud/releases"><img src="https://img.shields.io/badge/version-1.0.1-blue" alt="Version 1.0.1"></a>
+  <a href="https://github.com/zarevskaya/FlexyCloud/releases"><img src="https://img.shields.io/badge/version-1.3.1-blue" alt="Version 1.3.1"></a>
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker Compose">
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8" alt="Go 1.26">
 </p>
@@ -19,37 +19,57 @@ Frontend React embarqué · SQLite WAL sans CGO · stockage streaming par UUID.<
   <img src="screenshots/files-v2.png" alt="Galerie de fichiers et activité récente FlexyCloud" width="100%">
 </p>
 
----
-
-## Installation
-
-Prérequis : **Docker** et **Docker Compose** (image multi-arch `linux/amd64` & `linux/arm64` publiée sur GHCR).
-
-```bash
-mkdir -p flexycloud && cd flexycloud
-curl -fsSLO https://raw.githubusercontent.com/zarevskaya/FlexyCloud/main/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/zarevskaya/FlexyCloud/main/.env.example
-cp .env.example .env
-mkdir -p data && chown -R 1000:1000 data
-docker compose up -d
-docker compose logs --tail=30 flexycloud    # affiche le code d'installation
-```
-
-> Vous préférez construire l'image localement ? `git clone https://github.com/zarevskaya/FlexyCloud.git && cd FlexyCloud`, décommentez `build: .` dans `docker-compose.yml`, puis `docker compose up -d --build`. (Archives aussi disponibles sur [Releases](https://github.com/zarevskaya/FlexyCloud/releases).)
-
-Ouvrez `http://IP-du-serveur:8080`, saisissez le code d'installation et créez le compte administrateur.
+Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab, **FlexyCloud** regroupe tout dans un seul binaire Go avec base de données intégrée : aucune base externe à installer, faible consommation mémoire (~30 Mo au repos) et prise en main immédiate.
 
 ---
 
-## Fonctionnalités
+## Ce que FlexyCloud permet de faire
 
-- **Fichiers & dossiers** — Upload streaming (y compris dossiers complets), miniatures photo, recherche, tri, favoris, corbeille avec annulation et téléchargement ZIP à la volée.
-- **Éditeur intégré** — Édition directe des `.md`, `.txt`, `.json`, `.yaml` et scripts sans télécharger/renvoyer.
-- **Partages protégés** — Liens uniques (192 bits) pour fichiers ou dossiers complets, avec mot de passe Argon2id, expiration et limite de téléchargements.
-- **WebDAV à la demande** — Désactivé par défaut ; montable comme lecteur réseau (Windows, macOS, Linux, `rclone`) avec identifiants dédiés compatibles 2FA.
-- **Stockages externes (opt-in)** — Montage de buckets **S3** (RustFS, MinIO, Garage, R2…), serveurs **SSH/SFTP** (empreinte SHA-256 épinglée) et **WebDAV** distants, secrets chiffrés en AES-256-GCM.
-- **Sécurité** — Conteneur non-root en lecture seule, cookies `__Host-` / `Secure` / HSTS en HTTPS, 2FA TOTP.
-- **Personnalisation & mobile** — Thèmes personnalisables (fonds et animations) et application installable (**PWA**).
+- **Drive & gestion de fichiers** : envoyez des fichiers volumineux ou des dossiers entiers par glisser-déposer, parcourez vos photos avec miniatures, organisez avec des tags et favoris, retrouvez d’anciennes versions d’un fichier, restaurez depuis la corbeille ou téléchargez un dossier complet en ZIP à la volée.
+- **Éditeur de texte intégré** : modifiez directement vos notes Markdown, fichiers texte, JSON, YAML ou scripts depuis l’interface web, sans avoir à les télécharger puis les renvoyer.
+- **Partages publics maîtrisés** : créez des liens de partage pour un fichier ou un dossier complet, avec la possibilité d’ajouter un **mot de passe**, une **date d’expiration** et une **limite de téléchargements**.
+- **Lecteur réseau WebDAV à la demande** : désactivé par défaut pour ne rien exposer inutilement ; activez-le quand vous en avez besoin pour monter votre cloud comme un disque sur Windows, macOS, Linux ou `rclone`, avec des mots de passe d’application dédiés compatibles avec la 2FA.
+- **Stockages externes & synchronisations** : connectez vos buckets **S3** (RustFS, MinIO, Garage, Cloudflare R2…), serveurs **SSH/SFTP** ou **WebDAV** distants, et programmez des synchronisations unidirectionnelles ou bidirectionnelles chiffrées.
+- **Antivirus ClamAV (optionnel)** : analysez les fichiers déposés grâce au service ClamAV intégré au `docker-compose.yml` (profil `antivirus`, désactivé par défaut pour préserver votre RAM).
+- **Sauvegardes chiffrées (`.fcbackup`)** : exportez et restaurez en un clic la configuration de votre instance (comptes, réglages, montages, tâches de synchronisation) dans un fichier `.fcbackup` chiffré par mot de passe, en plus de la sauvegarde de la base de données.
+- **Personnalisation & application mobile** : adaptez l’apparence (thèmes, fonds d’écran, animations) et installez FlexyCloud sur smartphone ou ordinateur comme une application (**PWA**).
+
+---
+
+## Sécurité pensée pour le quotidien
+
+- **Accès protégé** : double authentification (**2FA TOTP**), mots de passe d’application séparés pour WebDAV, verrouillage automatique après inactivité et suivi des connexions.
+- **Secrets chiffrés au repos** : les identifiants de vos stockages externes (S3, SFTP, WebDAV), vos clés 2FA et vos sauvegardes `.fcbackup` sont chiffrés ; les mots de passe des liens de partage sont protégés contre les attaques par force brute.
+- **Conteneur isolé** : FlexyCloud s’exécute sans privilèges administrateur, avec système de fichiers en lecture seule et capacités système supprimées, pour limiter l’impact en cas d’incident.
+- **HTTPS prêt à l’emploi** : indiquez simplement votre nom de domaine pour activer automatiquement les cookies sécurisés et le chiffrement strict côté navigateur (HSTS).
+
+---
+
+## Démarrage rapide
+
+Prérequis : **Docker** et **Docker Compose** (image multi-architecture `linux/amd64` et `linux/arm64` publiée sur GHCR).
+
+1. Créez un dossier, téléchargez les fichiers de configuration et préparez le dossier de données :
+   ```bash
+   mkdir -p flexycloud && cd flexycloud
+   curl -fsSLO https://raw.githubusercontent.com/zarevskaya/FlexyCloud/main/docker-compose.yml
+   curl -fsSLO https://raw.githubusercontent.com/zarevskaya/FlexyCloud/main/.env.example
+   cp .env.example .env
+   mkdir -p data && chown -R 1000:1000 data
+   ```
+2. *(Recommandé)* Générez une clé maître pour chiffrer vos secrets 2FA et montages externes sans stocker la clé sur disque :
+   ```bash
+   sed -i "s|^MOUNT_MASTER_KEY=.*|MOUNT_MASTER_KEY=$(openssl rand -base64 32)|" .env
+   ```
+3. Démarrez FlexyCloud et récupérez le code d’installation affiché dans les logs :
+   ```bash
+   docker compose up -d
+   docker compose logs --tail=30 flexycloud
+   ```
+4. Ouvrez `http://<IP-du-serveur>:8080` dans votre navigateur, saisissez le code d’installation et créez votre compte administrateur.
+
+> *(Optionnel)* **Activer l’antivirus ClamAV** : lancez `docker compose --profile antivirus up -d`, puis activez ClamAV dans **Paramètres → Services → Antivirus** (hôte : `clamav:3310`).  
+> *(Optionnel)* **Construire l’image localement** : `git clone https://github.com/zarevskaya/FlexyCloud.git && cd FlexyCloud`, décommentez `build: .` dans `docker-compose.yml`, puis `docker compose up -d --build`. (Archives aussi disponibles sur [Releases](https://github.com/zarevskaya/FlexyCloud/releases).)
 
 ---
 
@@ -62,7 +82,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Vos réglages (`.env`) et fichiers (`data/`) sont conservés.
+Vos réglages (`.env`) et vos fichiers (`data/`) sont conservés.
 
 ---
 
@@ -74,7 +94,7 @@ Tout se règle dans `.env` (modèle commenté : [`.env.example`](.env.example)),
 |---|---|---|
 | `BIND_IP` | `0.0.0.0` | Adresse d'écoute sur l'hôte (`127.0.0.1` derrière un reverse proxy local) |
 | `PORT` | `8080` | Port exposé sur l'hôte |
-| `DOMAIN` | *(vide)* | Domaine public HTTPS (active cookies `__Host-` / `Secure` et HSTS) |
+| `DOMAIN` | *(vide)* | Domaine public HTTPS (active les cookies sécurisés `__Host-` / `Secure` et HSTS) |
 | `TRUST_PROXY` | *(vide)* | IP/CIDR du reverse proxy autorisés pour `X-Forwarded-*` (ex. `127.0.0.1,172.16.0.0/12`) |
 | `MAX_UPLOAD_MB` | `2048` | Taille maximale par fichier en Mo (2 Go) |
 | `SESSION_HOURS` | `168` | Durée maximale d'une session en heures (7 jours) |
@@ -93,6 +113,9 @@ Définissez `DOMAIN=cloud.exemple.fr` et `TRUST_PROXY=<IP_ou_CIDR_du_proxy>` dan
 <summary><strong>Développement & compilation locale</strong></summary>
 
 ```bash
+# Tests unitaires Go
+go test ./...
+
 # Build du frontend (sortie directe dans internal/api/dist/)
 cd web && npm install && npm run build
 
