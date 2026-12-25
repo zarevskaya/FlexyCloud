@@ -122,6 +122,8 @@ const AUDIT_LABELS: Record<string, string> = {
   'admin.config.export': 'Sauvegarde chiffrée exportée',
   'admin.config.import': 'Sauvegarde chiffrée restaurée',
   'admin.limits.update': 'Limites globales modifiées',
+  'auth.oidc.login': 'Connexion SSO / OIDC',
+  'admin.oidc.update': 'Configuration SSO / OIDC modifiée',
 };
 
 function formatUptime(totalSeconds: number): string {

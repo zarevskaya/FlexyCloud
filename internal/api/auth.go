@@ -35,6 +35,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		"user":        user,
 		"preferences": prefs,
 		"branding":    s.loadBranding(r.Context()),
+		"oidc":        s.publicOIDCStatus(r.Context()),
 	})
 }
 

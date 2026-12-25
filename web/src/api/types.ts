@@ -115,6 +115,17 @@ export interface NotifyConfigView {
   alertSyncError?: boolean;
 }
 
+export interface OIDCConfigView {
+  enabled: boolean;
+  providerName: string;
+  issuerUrl: string;
+  clientId: string;
+  hasClientSecret: boolean;
+  scopes: string;
+  autoCreateUsers: boolean;
+  callbackUrl: string;
+}
+
 export interface AuthStatus {
   version?: string;
   setup: boolean;
@@ -122,6 +133,10 @@ export interface AuthStatus {
   user: User | null;
   preferences?: UserPreferences | null;
   branding?: Branding | null;
+  oidc?: {
+    enabled: boolean;
+    providerName: string;
+  };
 }
 
 export type BackgroundPreset =

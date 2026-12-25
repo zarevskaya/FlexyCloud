@@ -47,7 +47,11 @@ export default function App() {
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadCachedPreferences());
   const [branding, setBranding] = useState<Branding>(DEFAULT_BRANDING);
-  const [appVersion, setAppVersion] = useState<string>('1.5.0');
+  const [oidcInfo, setOidcInfo] = useState<{ enabled: boolean; providerName: string }>({
+    enabled: false,
+    providerName: 'SSO',
+  });
+  const [appVersion, setAppVersion] = useState<string>('1.6.0');
   const [wallpaperVersion, setWallpaperVersion] = useState<number>(() => Date.now());
 
   const handlePrefsChange = useCallback((next: UserPreferences) => {
@@ -90,6 +94,7 @@ export default function App() {
         if (!active) return;
         if (st.version) setAppVersion(st.version);
         if (st.branding) handleBrandingChange(st.branding);
+        if (st.oidc) setOidcInfo(st.oidc);
         if (st.setup) {
           setView({ kind: 'setup' });
         } else if (st.loggedIn && st.user) {
@@ -166,7 +171,7 @@ export default function App() {
     return (
       <>
         <PullToRefresh />
-        <LoginPage branding={branding} onSuccess={(u) => void handleAuthenticated(u)} />
+        <LoginPage branding={branding} oidc={oidcInfo} onSuccess={(u) => void handleAuthenticated(u)} />
       </>
     );
   }

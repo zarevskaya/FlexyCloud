@@ -89,6 +89,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/auth/setup", s.handleSetup)
 	s.mux.HandleFunc("POST /api/v1/auth/setup/restore", s.handleSetupRestore)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	s.mux.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
+	s.mux.HandleFunc("GET /api/v1/auth/oidc/callback", s.handleOIDCCallback)
 	s.mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 
 	// Partages publics (accès sans session, protégés par jeton 192 bits + mot de passe optionnel)
@@ -185,6 +187,9 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/v1/admin/notifications", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminGetNotifications))))
 	s.mux.Handle("PATCH /api/v1/admin/notifications", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminUpdateNotifications))))
 	s.mux.Handle("POST /api/v1/admin/notifications/test", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminTestNotification))))
+	s.mux.Handle("GET /api/v1/admin/oidc", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminGetOIDC))))
+	s.mux.Handle("PATCH /api/v1/admin/oidc", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminUpdateOIDC))))
+	s.mux.Handle("POST /api/v1/admin/oidc/test", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminTestOIDC))))
 	s.mux.Handle("PATCH /api/v1/admin/webdav", s.requireAuth(s.requireAdmin(http.HandlerFunc(s.handleAdminToggleWebDAV))))
 
 	// Montages S3 externes (gestion admin + opt-in global + pause par montage + parcours utilisateur)

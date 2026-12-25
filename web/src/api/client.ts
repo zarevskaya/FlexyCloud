@@ -17,6 +17,7 @@ import type {
   InstanceLimits,
   ListResponse,
   NotifyConfigView,
+  OIDCConfigView,
   PhotosResponse,
   PublicShareInfo,
   S3ListResponse,
@@ -603,6 +604,32 @@ export const api = {
   adminTestNotification(): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>('/api/v1/admin/notifications/test', {
       method: 'POST',
+    });
+  },
+
+  adminGetOIDC(): Promise<OIDCConfigView> {
+    return request<OIDCConfigView>('/api/v1/admin/oidc');
+  },
+
+  adminUpdateOIDC(payload: {
+    enabled?: boolean;
+    providerName?: string;
+    issuerUrl?: string;
+    clientId?: string;
+    clientSecret?: string;
+    scopes?: string;
+    autoCreateUsers?: boolean;
+  }): Promise<OIDCConfigView> {
+    return request<OIDCConfigView>('/api/v1/admin/oidc', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminTestOIDC(issuerUrl: string): Promise<{ ok: boolean; issuer: string }> {
+    return request<{ ok: boolean; issuer: string }>('/api/v1/admin/oidc/test', {
+      method: 'POST',
+      body: JSON.stringify({ issuerUrl }),
     });
   },
 

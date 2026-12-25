@@ -2,7 +2,7 @@ name: flexycloud
 
 services:
   flexycloud:
-    image: ghcr.io/zarevskaya/flexycloud:${FLEXYCLOUD_VERSION:-1.5.0}
+    image: ghcr.io/zarevskaya/flexycloud:${FLEXYCLOUD_VERSION:-1.6.0}
     # Pour construire l'image localement : décommentez la ligne suivante
     # build: .
     container_name: flexycloud
