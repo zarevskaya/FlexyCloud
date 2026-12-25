@@ -26,6 +26,36 @@ type RunSummary struct {
 	BytesTransferred int64 `json:"bytesTransferred"`
 }
 
+// ProgressSnapshot décrit l'avancement temps réel d'une synchronisation en cours.
+type ProgressSnapshot struct {
+	Phase       string `json:"phase"`       // "scanning" | "syncing"
+	Action      string `json:"action"`      // "upload" | "download" | "delete" | ""
+	CurrentFile string `json:"currentFile"` // chemin relatif en cours
+	FilesDone   int    `json:"filesDone"`
+	FilesTotal  int    `json:"filesTotal"`
+	BytesDone   int64  `json:"bytesDone"`
+	BytesTotal  int64  `json:"bytesTotal"`
+	BytesPerSec int64  `json:"bytesPerSec"`
+	Uploaded    int    `json:"uploaded"`
+	Downloaded  int    `json:"downloaded"`
+	Deleted     int    `json:"deleted"`
+	Skipped     int    `json:"skipped"`
+	StartedAt   int64  `json:"startedAt"`
+}
+
+type progressReader struct {
+	r      io.Reader
+	onRead func(n int64)
+}
+
+func (pr *progressReader) Read(p []byte) (int, error) {
+	n, err := pr.r.Read(p)
+	if n > 0 && pr.onRead != nil {
+		pr.onRead(int64(n))
+	}
+	return n, err
+}
+
 type localItem struct {
 	RelPath string
 	File    db.FileRecord
@@ -39,6 +69,11 @@ type remoteItem struct {
 
 // Run exécute une tâche de synchronisation (push, pull ou bi) avec chiffrement optionnel.
 func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, job db.SyncJob, target RemoteTarget, encKey []byte, maxFileBytes int64) (RunSummary, error) {
+	return RunWithProgress(ctx, repo, store, job, target, encKey, maxFileBytes, nil)
+}
+
+// RunWithProgress exécute une tâche de synchronisation et notifie l'avancement via onProgress.
+func RunWithProgress(ctx context.Context, repo db.Repository, store storage.StorageBackend, job db.SyncJob, target RemoteTarget, encKey []byte, maxFileBytes int64, onProgress func(ProgressSnapshot)) (RunSummary, error) {
 	var summary RunSummary
 
 	if job.EncryptMode != "" && job.EncryptMode != "none" && len(encKey) != 32 {
@@ -47,6 +82,64 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 	if maxFileBytes <= 0 {
 		maxFileBytes = 5 << 30 // 5 Go par défaut
 	}
+
+	startedAt := time.Now()
+	var (
+		filesTotal   int
+		filesDone    int
+		bytesTotal   int64
+		bytesDone    int64
+		lastEmit     time.Time
+		lastSpeedAt  = startedAt
+		lastSpeedB   int64
+		smoothSpeed  float64
+		currentAct   string
+		currentFile  string
+	)
+	emit := func(phase string, force bool) {
+		if onProgress == nil {
+			return
+		}
+		now := time.Now()
+		if !force && now.Sub(lastEmit) < 150*time.Millisecond {
+			return
+		}
+		lastEmit = now
+		if dt := now.Sub(lastSpeedAt).Seconds(); dt >= 0.4 {
+			inst := float64(bytesDone-lastSpeedB) / dt
+			if smoothSpeed <= 0 {
+				smoothSpeed = inst
+			} else {
+				smoothSpeed = smoothSpeed*0.55 + inst*0.45
+			}
+			lastSpeedAt = now
+			lastSpeedB = bytesDone
+		} else if smoothSpeed <= 0 && bytesDone > 0 {
+			if totalDt := now.Sub(startedAt).Seconds(); totalDt > 0.05 {
+				smoothSpeed = float64(bytesDone) / totalDt
+			}
+		}
+		bps := int64(smoothSpeed)
+		if bps < 0 {
+			bps = 0
+		}
+		onProgress(ProgressSnapshot{
+			Phase:       phase,
+			Action:      currentAct,
+			CurrentFile: currentFile,
+			FilesDone:   filesDone,
+			FilesTotal:  filesTotal,
+			BytesDone:   bytesDone,
+			BytesTotal:  bytesTotal,
+			BytesPerSec: bps,
+			Uploaded:    summary.Uploaded,
+			Downloaded:  summary.Downloaded,
+			Deleted:     summary.Deleted,
+			Skipped:     summary.Skipped,
+			StartedAt:   startedAt.Unix(),
+		})
+	}
+	emit("scanning", true)
 
 	// 1. Scan local récursif sous job.LocalFolderID
 	localMap, err := scanLocalTree(ctx, repo, job.UserID, job.LocalFolderID)
@@ -121,11 +214,28 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 			uploadSize = EncryptedSize(li.File.Size)
 		}
 
-		if err := target.Put(ctx, job.TargetPath, remoteRel, reader, uploadSize); err != nil {
+		currentAct = "upload"
+		currentFile = relPath
+		fileStartBytes := bytesDone
+		emit("syncing", true)
+		var streamed int64
+		trackedReader := &progressReader{
+			r: reader,
+			onRead: func(n int64) {
+				streamed += n
+				bytesDone = fileStartBytes + streamed
+				emit("syncing", false)
+			},
+		}
+
+		if err := target.Put(ctx, job.TargetPath, remoteRel, trackedReader, uploadSize); err != nil {
 			return fmt.Errorf("envoi %s : %w", relPath, err)
 		}
+		bytesDone = fileStartBytes + uploadSize
+		filesDone++
 		summary.Uploaded++
 		summary.BytesTransferred += uploadSize
+		emit("syncing", true)
 		now := time.Now().Unix()
 		return repo.UpsertSyncState(ctx, db.SyncStateEntry{
 			JobID:       job.ID,
@@ -161,11 +271,26 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 		if targetRelOverride != "" {
 			destRel = targetRelOverride
 		}
+		currentAct = "download"
+		currentFile = destRel
+		fileStartBytes := bytesDone
+		emit("syncing", true)
+		var streamed int64
+		trackedReader := &progressReader{
+			r: reader,
+			onRead: func(n int64) {
+				streamed += n
+				bytesDone = fileStartBytes + streamed
+				emit("syncing", false)
+			},
+		}
 		storageKey := uuid.NewString()
-		putRes, err := store.Put(ctx, storageKey, reader, maxFileBytes)
+		putRes, err := store.Put(ctx, storageKey, trackedReader, maxFileBytes)
 		if err != nil {
 			return fmt.Errorf("écriture locale %s : %w", destRel, err)
 		}
+		bytesDone = fileStartBytes + putRes.Size
+		filesDone++
 
 		// Résolution du dossier parent
 		parentID := job.LocalFolderID
@@ -218,6 +343,7 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 
 		summary.Downloaded++
 		summary.BytesTransferred += putRes.Size
+		emit("syncing", true)
 		if targetRelOverride == "" {
 			return repo.UpsertSyncState(ctx, db.SyncStateEntry{
 				JobID:       job.ID,
@@ -252,6 +378,84 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 		return false
 	}
 
+	// Pré-calcul du volume total à transférer pour la barre de progression
+	expectedUploadSize := func(plain int64) int64 {
+		if job.EncryptMode == "content" || job.EncryptMode == "full" {
+			return EncryptedSize(plain)
+		}
+		return plain
+	}
+	for _, relPath := range allKeys {
+		li, hasLocal := localMap[relPath]
+		ri, hasRemote := remoteMap[relPath]
+		st, hasState := stateMap[relPath]
+		localChanged := hasLocal && (!hasState || li.File.SHA256 != st.LocalSHA256 || li.File.Size != st.LocalSize)
+		remoteChanged := hasRemote && isRemoteChanged(ri, st, hasState)
+
+		switch job.Direction {
+		case "push":
+			if hasLocal {
+				exp := expectedUploadSize(li.File.Size)
+				if !hasRemote || localChanged || ri.Entry.Size != exp {
+					filesTotal++
+					bytesTotal += exp
+				}
+			} else if hasRemote && job.DeleteMirror {
+				filesTotal++
+			}
+		case "pull":
+			if hasRemote {
+				if !hasLocal || remoteChanged {
+					filesTotal++
+					bytesTotal += ri.Entry.Size
+				}
+			} else if hasLocal && job.DeleteMirror {
+				filesTotal++
+			}
+		case "bi":
+			switch {
+			case hasLocal && hasRemote:
+				if localChanged && !remoteChanged {
+					filesTotal++
+					bytesTotal += expectedUploadSize(li.File.Size)
+				} else if !localChanged && remoteChanged {
+					filesTotal++
+					bytesTotal += ri.Entry.Size
+				} else if localChanged && remoteChanged {
+					switch job.ConflictPolicy {
+					case "local":
+						filesTotal++
+						bytesTotal += expectedUploadSize(li.File.Size)
+					case "remote":
+						filesTotal++
+						bytesTotal += ri.Entry.Size
+					case "newest":
+						filesTotal++
+						if ri.Entry.ModTime > li.File.CreatedAt {
+							bytesTotal += ri.Entry.Size
+						} else {
+							bytesTotal += expectedUploadSize(li.File.Size)
+						}
+					default:
+						filesTotal += 2
+						bytesTotal += ri.Entry.Size + expectedUploadSize(li.File.Size)
+					}
+				}
+			case hasLocal && !hasRemote:
+				filesTotal++
+				if !hasState {
+					bytesTotal += expectedUploadSize(li.File.Size)
+				}
+			case !hasLocal && hasRemote:
+				filesTotal++
+				if !hasState {
+					bytesTotal += ri.Entry.Size
+				}
+			}
+		}
+	}
+	emit("syncing", true)
+
 	for _, relPath := range allKeys {
 		if ctx.Err() != nil {
 			return summary, ctx.Err()
@@ -278,11 +482,16 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 					summary.Skipped++
 				}
 			} else if hasRemote && job.DeleteMirror {
+				currentAct = "delete"
+				currentFile = relPath
+				emit("syncing", true)
 				if err := target.Delete(ctx, job.TargetPath, ri.RemoteRelPath); err != nil {
 					return summary, fmt.Errorf("suppression distante %s : %w", relPath, err)
 				}
 				_ = repo.DeleteSyncState(ctx, job.ID, relPath)
+				filesDone++
 				summary.Deleted++
+				emit("syncing", true)
 			} else if !hasLocal && !hasRemote && hasState {
 				_ = repo.DeleteSyncState(ctx, job.ID, relPath)
 			}
@@ -302,11 +511,16 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 					summary.Skipped++
 				}
 			} else if hasLocal && job.DeleteMirror {
+				currentAct = "delete"
+				currentFile = relPath
+				emit("syncing", true)
 				if err := repo.TrashFile(ctx, job.UserID, li.File.ID); err != nil {
 					return summary, fmt.Errorf("mise en corbeille %s : %w", relPath, err)
 				}
 				_ = repo.DeleteSyncState(ctx, job.ID, relPath)
+				filesDone++
 				summary.Deleted++
+				emit("syncing", true)
 			} else if !hasLocal && !hasRemote && hasState {
 				_ = repo.DeleteSyncState(ctx, job.ID, relPath)
 			}
@@ -362,11 +576,16 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 			case hasLocal && !hasRemote:
 				if hasState {
 					// Supprimé sur la cible depuis la dernière synchro -> mise en corbeille locale
+					currentAct = "delete"
+					currentFile = relPath
+					emit("syncing", true)
 					if err := repo.TrashFile(ctx, job.UserID, li.File.ID); err != nil {
 						return summary, fmt.Errorf("mise en corbeille %s : %w", relPath, err)
 					}
 					_ = repo.DeleteSyncState(ctx, job.ID, relPath)
+					filesDone++
 					summary.Deleted++
+					emit("syncing", true)
 				} else {
 					// Nouveau fichier local -> upload
 					if err := uploadFile(relPath, li); err != nil {
@@ -376,11 +595,16 @@ func Run(ctx context.Context, repo db.Repository, store storage.StorageBackend, 
 			case !hasLocal && hasRemote:
 				if hasState {
 					// Supprimé en local depuis la dernière synchro -> suppression distante
+					currentAct = "delete"
+					currentFile = relPath
+					emit("syncing", true)
 					if err := target.Delete(ctx, job.TargetPath, ri.RemoteRelPath); err != nil {
 						return summary, fmt.Errorf("suppression distante %s : %w", relPath, err)
 					}
 					_ = repo.DeleteSyncState(ctx, job.ID, relPath)
+					filesDone++
 					summary.Deleted++
+					emit("syncing", true)
 				} else {
 					// Nouveau fichier distant -> download
 					if err := downloadFile(relPath, ri, nil, ""); err != nil {

@@ -19,14 +19,38 @@ import (
 type syncManager struct {
 	mu       sync.Mutex
 	running  map[string]bool
+	progress map[string]syncengine.ProgressSnapshot
 	debounce map[string]*time.Timer
 }
 
 func newSyncManager() *syncManager {
 	return &syncManager{
 		running:  make(map[string]bool),
+		progress: make(map[string]syncengine.ProgressSnapshot),
 		debounce: make(map[string]*time.Timer),
 	}
+}
+
+func (m *syncManager) setProgress(jobID string, p syncengine.ProgressSnapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.running[jobID] {
+		m.progress[jobID] = p
+	}
+}
+
+func (m *syncManager) getProgress(jobID string) *syncengine.ProgressSnapshot {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.running[jobID] {
+		return nil
+	}
+	p, ok := m.progress[jobID]
+	if !ok {
+		return nil
+	}
+	cp := p
+	return &cp
 }
 
 func (m *syncManager) isRunning(jobID string) bool {
@@ -49,6 +73,7 @@ func (m *syncManager) finish(jobID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.running, jobID)
+	delete(m.progress, jobID)
 }
 
 // StartSyncScheduler lance la boucle périodique (1 min) exécutant les tâches planifiées.
@@ -231,7 +256,9 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 	}
 	defer target.Close()
 
-	summary, err := syncengine.Run(ctx, s.repo, s.store, job, target, encKey, s.cfg.MaxUploadBytes)
+	summary, err := syncengine.RunWithProgress(ctx, s.repo, s.store, job, target, encKey, s.cfg.MaxUploadBytes, func(p syncengine.ProgressSnapshot) {
+		s.syncMgr.setProgress(job.ID, p)
+	})
 	if err != nil {
 		fail(err)
 		return
@@ -254,9 +281,10 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 
 type syncJobResponse struct {
 	db.SyncJob
-	LocalFolderName string `json:"localFolderName"`
-	TargetMountName string `json:"targetMountName"`
-	Running         bool   `json:"running"`
+	LocalFolderName string                       `json:"localFolderName"`
+	TargetMountName string                       `json:"targetMountName"`
+	Running         bool                         `json:"running"`
+	Progress        *syncengine.ProgressSnapshot `json:"progress,omitempty"`
 }
 
 func (s *Server) enrichSyncJob(ctx context.Context, u db.User, j db.SyncJob) syncJobResponse {
@@ -265,6 +293,7 @@ func (s *Server) enrichSyncJob(ctx context.Context, u db.User, j db.SyncJob) syn
 		LocalFolderName: "Mes fichiers (racine)",
 		TargetMountName: j.TargetMountID,
 		Running:         s.syncMgr.isRunning(j.ID),
+		Progress:        s.syncMgr.getProgress(j.ID),
 	}
 	if j.LocalFolderID != nil && *j.LocalFolderID != "" {
 		if crumbs, err := s.repo.FolderBreadcrumbs(ctx, u.ID, *j.LocalFolderID); err == nil && len(crumbs) > 0 {

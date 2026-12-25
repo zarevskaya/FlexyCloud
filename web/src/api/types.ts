@@ -582,6 +582,22 @@ export interface DashboardResponse {
   recentAudit: AuditEntry[];
 }
 
+export interface SyncProgress {
+  phase: 'scanning' | 'syncing';
+  action: '' | 'upload' | 'download' | 'delete';
+  currentFile: string;
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+  bytesPerSec: number;
+  uploaded: number;
+  downloaded: number;
+  deleted: number;
+  skipped: number;
+  startedAt: number;
+}
+
 export interface SyncJob {
   id: string;
   userId: string;
@@ -605,6 +621,7 @@ export interface SyncJob {
   lastError: string;
   lastSummary: string;
   running: boolean;
+  progress?: SyncProgress | null;
   createdAt: number;
   updatedAt: number;
 }

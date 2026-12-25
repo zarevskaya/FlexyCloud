@@ -9,7 +9,9 @@ import {
   Cloud,
   Database,
   Edit3,
+  File as FileIcon,
   Folder,
+  Gauge,
   History,
   KeyRound,
   Lock,
@@ -77,6 +79,18 @@ function parseSummary(raw: string): ParsedSummary | null {
   } catch {
     return null;
   }
+}
+
+function formatEta(remainingBytes: number, bytesPerSec: number): string {
+  if (remainingBytes <= 0 || bytesPerSec <= 0) return '';
+  const sec = Math.ceil(remainingBytes / bytesPerSec);
+  if (sec < 60) return `~${sec} s`;
+  const min = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (min < 60) return remSec > 0 ? `~${min} min ${remSec} s` : `~${min} min`;
+  const hrs = Math.floor(min / 60);
+  const remMin = min % 60;
+  return remMin > 0 ? `~${hrs} h ${remMin} min` : `~${hrs} h`;
 }
 
 function randomPassword(len = 24): string {
@@ -164,13 +178,13 @@ export function SyncView({
     void loadJobs();
   }, [loadJobs]);
 
-  // Rafraîchit automatiquement tant qu'une synchro est en cours
+  // Rafraîchit automatiquement toutes les secondes tant qu'une synchro est en cours
   useEffect(() => {
     const hasRunning = jobs.some((j) => j.running || j.lastStatus === 'running');
     if (!hasRunning) return;
     const id = setInterval(() => {
       if (!document.hidden) void loadJobs(true);
-    }, 5000);
+    }, 1000);
     return () => clearInterval(id);
   }, [jobs, loadJobs]);
 
@@ -492,6 +506,98 @@ export function SyncView({
                     </button>
                   </div>
                 </div>
+
+                {/* Panneau de progression temps réel */}
+                {isBusy && (() => {
+                  const p = j.progress;
+                  const isScanning = !p || p.phase === 'scanning';
+                  const hasBytes = !!p && p.bytesTotal > 0;
+                  const hasFiles = !!p && p.filesTotal > 0;
+                  const rawPct = hasBytes
+                    ? (p.bytesDone / p.bytesTotal) * 100
+                    : hasFiles
+                      ? (p.filesDone / p.filesTotal) * 100
+                      : 0;
+                  const pct = Math.min(100, Math.max(0, Math.round(rawPct)));
+                  const remaining = p && hasBytes ? Math.max(0, p.bytesTotal - p.bytesDone) : 0;
+                  const eta = p ? formatEta(remaining, p.bytesPerSec) : '';
+                  const actionLabel = isScanning
+                    ? 'Analyse des fichiers…'
+                    : p.action === 'download'
+                      ? 'Téléchargement'
+                      : p.action === 'delete'
+                        ? 'Nettoyage'
+                        : 'Envoi';
+                  return (
+                    <div className="mt-3.5 rounded-xl border border-sky-500/25 bg-slate-950/65 p-3 shadow-inner">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="relative flex h-2.5 w-2.5">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75" />
+                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sky-400" />
+                          </span>
+                          <span className="font-semibold text-sky-300">{actionLabel}</span>
+                          {p && p.bytesPerSec > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-300">
+                              <Gauge className="h-3 w-3" />
+                              {formatBytes(p.bytesPerSec)}/s
+                            </span>
+                          )}
+                          {eta && (
+                            <span className="rounded-full bg-slate-800/90 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                              {eta}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2.5 font-mono text-[11px]">
+                          {p && hasBytes && (
+                            <span className="text-slate-300">
+                              {formatBytes(Math.min(p.bytesDone, p.bytesTotal))} / {formatBytes(p.bytesTotal)}
+                            </span>
+                          )}
+                          {p && hasFiles && (
+                            <span className="text-slate-400">
+                              {Math.min(p.filesDone, p.filesTotal)}/{p.filesTotal} fichier{p.filesTotal > 1 ? 's' : ''}
+                            </span>
+                          )}
+                          {!isScanning && (hasBytes || hasFiles) && (
+                            <span className="font-bold text-white tabular-nums">{pct} %</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Barre de progression dégradée */}
+                      <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800/90">
+                        {isScanning || (!hasBytes && !hasFiles) ? (
+                          <div className="h-full w-2/5 animate-pulse rounded-full bg-gradient-to-r from-sky-500 via-cyan-400 to-indigo-400" />
+                        ) : (
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-sky-500 via-cyan-400 to-indigo-400 shadow-[0_0_12px_rgba(56,189,248,0.45)] transition-all duration-500 ease-out"
+                            style={{ width: `${Math.max(2, pct)}%` }}
+                          />
+                        )}
+                      </div>
+
+                      {/* Fichier en cours & compteurs */}
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <FileIcon className="h-3 w-3 shrink-0 text-slate-500" />
+                          <span className="truncate font-mono text-slate-300">
+                            {p?.currentFile || (isScanning ? 'Comparaison local / distant…' : 'Finalisation…')}
+                          </span>
+                        </div>
+                        {p && (
+                          <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+                            <span className="text-sky-300">↑{p.uploaded}</span>
+                            <span className="text-indigo-300">↓{p.downloaded}</span>
+                            {p.deleted > 0 && <span className="text-rose-300">−{p.deleted}</span>}
+                            {p.skipped > 0 && <span className="text-slate-500">={p.skipped}</span>}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
