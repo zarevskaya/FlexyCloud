@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	multipartThreshold = 32 << 20 // 32 Mo
 	multipartChunkSize = 16 << 20 // 16 Mo par partie
 )
 
@@ -322,9 +321,9 @@ func (c *Client) newSignedRequestAt(ctx context.Context, method, fullKey string,
 	if err != nil {
 		return nil, err
 	}
-	// URL.Opaque en origin-form ("/...") garantit que net/http envoie exactement canonicalURI
-	// sur la ligne HTTP (y compris %28/%29/%5B/%5D/%2B et accents UTF-8 exigés par AWS SigV4).
-	req.URL.Opaque = canonicalURI
+	// RawPath préserve exactement canonicalURI sur la ligne HTTP (y compris %28/%29/%5B/%5D/%2B
+	// et accents UTF-8 exigés par AWS SigV4) tout en conservant Scheme://Host dans req.URL.String().
+	req.URL.RawPath = canonicalURI
 	req.URL.RawQuery = canonicalQuery
 	req.Host = hostHeader
 	if contentLength >= 0 {
@@ -593,11 +592,18 @@ func (c *Client) PutObject(ctx context.Context, relKey string, r io.Reader, cont
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-	// Si taille inconnue ou > 32 Mo → upload multipart en flux (mémoire bornée à ~16 Mo)
-	if contentLength < 0 || contentLength > multipartThreshold {
+	// Si taille inconnue ou > 16 Mo → upload multipart en flux (mémoire bornée à ~16 Mo, chaque partie signée SHA-256)
+	if contentLength < 0 || contentLength > multipartChunkSize {
 		return c.putMultipart(ctx, c.fullKey(clean), r, contentType)
 	}
-	req, err := c.newSignedRequest(ctx, http.MethodPut, c.fullKey(clean), nil, r, contentLength, "UNSIGNED-PAYLOAD", map[string]string{
+	data, err := io.ReadAll(io.LimitReader(r, multipartChunkSize+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) > multipartChunkSize {
+		return c.putMultipart(ctx, c.fullKey(clean), io.MultiReader(bytes.NewReader(data), r), contentType)
+	}
+	req, err := c.newSignedRequest(ctx, http.MethodPut, c.fullKey(clean), nil, bytes.NewReader(data), int64(len(data)), sha256Hex(data), map[string]string{
 		"Content-Type": contentType,
 	})
 	if err != nil {
