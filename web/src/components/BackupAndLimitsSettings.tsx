@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Download, HardDrive, Lock, ShieldCheck, Upload } from 'lucide-react';
 import { api, ConfigRestoreSummary, InstanceLimits } from '../api/client';
+import { DirtySaveBar, SettingsCard } from './settings/SettingsPrimitives';
 
 interface BackupAndLimitsProps {
   onMountsChanged: () => void;
@@ -8,7 +9,10 @@ interface BackupAndLimitsProps {
   onApiError: (err: unknown, fallback: string) => void;
 }
 
-export function InstanceLimitsCard({ onNotify, onApiError }: Omit<BackupAndLimitsProps, 'onMountsChanged'>) {
+export function InstanceLimitsCard({
+  onNotify,
+  onApiError,
+}: Omit<BackupAndLimitsProps, 'onMountsChanged'>) {
   const [limits, setLimits] = useState<InstanceLimits | null>(null);
   const [maxUploadMB, setMaxUploadMB] = useState('512');
   const [trashDays, setTrashDays] = useState('30');
@@ -25,15 +29,28 @@ export function InstanceLimitsCard({ onNotify, onApiError }: Omit<BackupAndLimit
       .catch(() => {});
   }, []);
 
+  const upVal = Number(maxUploadMB);
+  const trVal = Number(trashDays);
+  const uploadInvalid = !Number.isFinite(upVal) || upVal < 1 || upVal > 102400;
+  const trashInvalid = !Number.isFinite(trVal) || trVal < 0 || trVal > 3650;
+  const isDirty =
+    limits !== null &&
+    (maxUploadMB !== String(limits.maxUploadMB) ||
+      trashDays !== String(limits.defaultTrashRetentionDays));
+
+  function handleReset() {
+    if (!limits) return;
+    setMaxUploadMB(String(limits.maxUploadMB));
+    setTrashDays(String(limits.defaultTrashRetentionDays));
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    const upVal = Number(maxUploadMB);
-    const trVal = Number(trashDays);
-    if (!Number.isFinite(upVal) || upVal < 1 || upVal > 102400) {
+    if (uploadInvalid) {
       onNotify('err', 'Taille max d’envoi : entre 1 Mo et 102400 Mo (100 Go).');
       return;
     }
-    if (!Number.isFinite(trVal) || trVal < 0 || trVal > 3650) {
+    if (trashInvalid) {
       onNotify('err', 'Rétention corbeille : entre 0 et 3650 jours.');
       return;
     }
@@ -44,6 +61,8 @@ export function InstanceLimitsCard({ onNotify, onApiError }: Omit<BackupAndLimit
         defaultTrashRetentionDays: Math.round(trVal),
       });
       setLimits(updated);
+      setMaxUploadMB(String(updated.maxUploadMB));
+      setTrashDays(String(updated.defaultTrashRetentionDays));
       onNotify('ok', 'Limites d’envoi et corbeille par défaut mises à jour.');
     } catch (err) {
       onApiError(err, 'Mise à jour des limites impossible.');
@@ -53,22 +72,12 @@ export function InstanceLimitsCard({ onNotify, onApiError }: Omit<BackupAndLimit
   }
 
   return (
-    <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg">
-      <div className="mb-4 flex items-center gap-2.5 border-b border-slate-800/80 pb-3.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400">
-          <HardDrive className="h-4 w-4" />
-        </div>
-        <div>
-          <h2 className="text-sm font-semibold text-white">
-            Limites d&apos;envoi &amp; Corbeille par défaut
-          </h2>
-          <p className="text-[11px] text-slate-400">
-            Surcharge dynamiquement les valeurs du .env sans redémarrer le conteneur
-          </p>
-        </div>
-      </div>
-
-      <form onSubmit={handleSave} className="space-y-4">
+    <form onSubmit={handleSave}>
+      <SettingsCard
+        icon={<HardDrive className="h-4 w-4" />}
+        title="Limites d’envoi & Corbeille par défaut"
+        description="Surcharge dynamiquement les valeurs du .env sans redémarrer le conteneur."
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">
@@ -80,12 +89,22 @@ export function InstanceLimitsCard({ onNotify, onApiError }: Omit<BackupAndLimit
               max={102400}
               value={maxUploadMB}
               onChange={(e) => setMaxUploadMB(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+              className={`w-full rounded-xl border bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none ${
+                uploadInvalid
+                  ? 'border-rose-500/70 focus:border-rose-400'
+                  : 'border-slate-700/90 focus:border-sky-500'
+              }`}
             />
-            <p className="mt-1 text-[10px] text-slate-500">
-              Valeur .env : {limits ? `${limits.envMaxUploadMB} Mo` : '—'} · S&apos;applique aux
-              envois locaux, S3, SFTP et WebDAV.
-            </p>
+            {uploadInvalid ? (
+              <p className="mt-1 text-[10px] text-rose-400">
+                Doit être compris entre 1 et 102 400 Mo.
+              </p>
+            ) : (
+              <p className="mt-1 text-[10px] text-slate-500">
+                Valeur .env : {limits ? `${limits.envMaxUploadMB} Mo` : '—'} · S&apos;applique aux
+                envois locaux, S3, SFTP et WebDAV.
+              </p>
+            )}
           </div>
 
           <div>
@@ -98,26 +117,35 @@ export function InstanceLimitsCard({ onNotify, onApiError }: Omit<BackupAndLimit
               max={3650}
               value={trashDays}
               onChange={(e) => setTrashDays(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+              className={`w-full rounded-xl border bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none ${
+                trashInvalid
+                  ? 'border-rose-500/70 focus:border-rose-400'
+                  : 'border-slate-700/90 focus:border-sky-500'
+              }`}
             />
-            <p className="mt-1 text-[10px] text-slate-500">
-              Valeur .env : {limits ? `${limits.envTrashRetentionDays} j` : '—'} · 0 = désactivé.
-              Chaque utilisateur peut personnaliser sa propre corbeille.
-            </p>
+            {trashInvalid ? (
+              <p className="mt-1 text-[10px] text-rose-400">
+                Doit être compris entre 0 et 3 650 jours.
+              </p>
+            ) : (
+              <p className="mt-1 text-[10px] text-slate-500">
+                Valeur .env : {limits ? `${limits.envTrashRetentionDays} j` : '—'} · 0 = désactivé.
+                Chaque utilisateur peut personnaliser sa propre corbeille.
+              </p>
+            )}
           </div>
         </div>
+      </SettingsCard>
 
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
-            {saving ? 'Enregistrement…' : 'Enregistrer les limites'}
-          </button>
-        </div>
-      </form>
-    </section>
+      <DirtySaveBar
+        dirty={isDirty}
+        saving={saving}
+        disabled={uploadInvalid || trashInvalid}
+        onReset={handleReset}
+        saveLabel="Enregistrer les limites"
+        isFormSubmit
+      />
+    </form>
   );
 }
 
@@ -136,6 +164,9 @@ export function EncryptedConfigBackupCard({
   const [restoring, setRestoring] = useState(false);
   const [lastSummary, setLastSummary] = useState<ConfigRestoreSummary | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const exportTooShort = exportPass.length > 0 && exportPass.length < 8;
+  const exportMismatch = exportPass2.length > 0 && exportPass !== exportPass2;
 
   async function handleExport(e: FormEvent) {
     e.preventDefault();
@@ -187,51 +218,60 @@ export function EncryptedConfigBackupCard({
   }
 
   return (
-    <section className="cloud-panel rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-lg">
-      <div className="mb-4 flex items-center gap-2.5 border-b border-slate-800/80 pb-3.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-          <Lock className="h-4 w-4" />
-        </div>
-        <div>
-          <h2 className="text-sm font-semibold text-white">
-            Sauvegarde chiffrée &amp; Restauration (Paramètres + Base de données)
-          </h2>
-          <p className="text-[11px] text-slate-400">
-            Exporte et restaure en un seul fichier chiffré AES-256-GCM (Argon2id) tous les
-            paramètres, comptes, montages S3 / SFTP / WebDAV et un instantané cohérent de la base
-            SQLite — sans les fichiers envoyés dans le cloud.
-          </p>
-        </div>
-      </div>
-
+    <SettingsCard
+      icon={<Lock className="h-4 w-4" />}
+      iconBgClass="bg-emerald-500/12 text-emerald-400"
+      title="Sauvegarde chiffrée & Restauration (Paramètres + Base de données)"
+      description="Exporte et restaure en un seul fichier chiffré AES-256-GCM (Argon2id) tous les paramètres, comptes, montages S3 / SFTP / WebDAV et un instantané cohérent de la base SQLite — sans les fichiers envoyés dans le cloud."
+    >
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Exporter */}
         <form
           onSubmit={handleExport}
-          className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4"
+          className="space-y-3 rounded-xl border border-slate-800/80 bg-slate-950/50 p-4"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-white">
             <Download className="h-3.5 w-3.5 text-sky-400" />
             <span>Exporter une sauvegarde chiffrée (.fcbackup)</span>
           </div>
-          <input
-            type="password"
-            value={exportPass}
-            onChange={(e) => setExportPass(e.target.value)}
-            placeholder="Mot de passe de chiffrement (8 car. min.)"
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
-          />
-          <input
-            type="password"
-            value={exportPass2}
-            onChange={(e) => setExportPass2(e.target.value)}
-            placeholder="Confirmer le mot de passe"
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
-          />
+          <div>
+            <input
+              type="password"
+              value={exportPass}
+              onChange={(e) => setExportPass(e.target.value)}
+              placeholder="Mot de passe de chiffrement (8 car. min.)"
+              className={`w-full rounded-xl border bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none ${
+                exportTooShort
+                  ? 'border-rose-500/70 focus:border-rose-400'
+                  : 'border-slate-700/90 focus:border-sky-500'
+              }`}
+            />
+            {exportTooShort && (
+              <p className="mt-1 text-[10px] text-rose-400">Minimum 8 caractères.</p>
+            )}
+          </div>
+          <div>
+            <input
+              type="password"
+              value={exportPass2}
+              onChange={(e) => setExportPass2(e.target.value)}
+              placeholder="Confirmer le mot de passe"
+              className={`w-full rounded-xl border bg-slate-950 px-3 py-2 text-xs text-white focus:outline-none ${
+                exportMismatch
+                  ? 'border-rose-500/70 focus:border-rose-400'
+                  : 'border-slate-700/90 focus:border-sky-500'
+              }`}
+            />
+            {exportMismatch && (
+              <p className="mt-1 text-[10px] text-rose-400">
+                Les deux mots de passe ne correspondent pas.
+              </p>
+            )}
+          </div>
           <button
             type="submit"
-            disabled={exporting}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            disabled={exporting || exportTooShort || exportMismatch || !exportPass}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{exporting ? 'Chiffrement…' : 'Télécharger la sauvegarde chiffrée'}</span>
@@ -241,7 +281,7 @@ export function EncryptedConfigBackupCard({
         {/* Restaurer */}
         <form
           onSubmit={handleRestore}
-          className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4"
+          className="space-y-3 rounded-xl border border-slate-800/80 bg-slate-950/50 p-4"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-white">
             <Upload className="h-3.5 w-3.5 text-emerald-400" />
@@ -263,7 +303,7 @@ export function EncryptedConfigBackupCard({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex w-full items-center justify-between rounded-xl border border-dashed border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300 hover:border-sky-500/60"
+            className="flex w-full items-center justify-between rounded-xl border border-dashed border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300 transition hover:border-sky-500/60"
           >
             <span className="truncate">
               {restoreFileName || 'Choisir un fichier .fcbackup…'}
@@ -275,12 +315,12 @@ export function EncryptedConfigBackupCard({
             value={restorePass}
             onChange={(e) => setRestorePass(e.target.value)}
             placeholder="Mot de passe de déchiffrement"
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
           />
           <button
             type="submit"
             disabled={restoring || !restoreRaw}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>{restoring ? 'Restauration…' : 'Restaurer la configuration'}</span>
@@ -295,6 +335,6 @@ export function EncryptedConfigBackupCard({
           {lastSummary.sftpRestored} SFTP, {lastSummary.webdavRestored} WebDAV.
         </div>
       )}
-    </section>
+    </SettingsCard>
   );
 }
