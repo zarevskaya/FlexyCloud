@@ -23,6 +23,7 @@ export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
   storageCategories: true,
   recentFiles: true,
   recentFilesLimit: 6,
+  syncJobs: true,
   services: true,
   recentActivity: true,
   recentActivityLimit: 6,

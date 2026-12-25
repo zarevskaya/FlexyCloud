@@ -37,6 +37,7 @@ type DashboardPreferences struct {
 	StorageCategories   bool `json:"storageCategories"`
 	RecentFiles         bool `json:"recentFiles"`
 	RecentFilesLimit    int  `json:"recentFilesLimit"`
+	SyncJobs            bool `json:"syncJobs"`
 	Services            bool `json:"services"`
 	RecentActivity      bool `json:"recentActivity"`
 	RecentActivityLimit int  `json:"recentActivityLimit"`
@@ -54,6 +55,7 @@ func defaultDashboardPreferences() DashboardPreferences {
 		StorageCategories:   true,
 		RecentFiles:         true,
 		RecentFilesLimit:    6,
+		SyncJobs:            true,
 		Services:            true,
 		RecentActivity:      true,
 		RecentActivityLimit: 6,
@@ -294,6 +296,7 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 			StorageCategories   *bool `json:"storageCategories"`
 			RecentFiles         *bool `json:"recentFiles"`
 			RecentFilesLimit    *int  `json:"recentFilesLimit"`
+			SyncJobs            *bool `json:"syncJobs"`
 			Services            *bool `json:"services"`
 			RecentActivity      *bool `json:"recentActivity"`
 			RecentActivityLimit *int  `json:"recentActivityLimit"`
@@ -392,6 +395,9 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 		}
 		if d.RecentFilesLimit != nil {
 			cur.Dashboard.RecentFilesLimit = *d.RecentFilesLimit
+		}
+		if d.SyncJobs != nil {
+			cur.Dashboard.SyncJobs = *d.SyncJobs
 		}
 		if d.Services != nil {
 			cur.Dashboard.Services = *d.Services

@@ -167,6 +167,7 @@ export interface DashboardPreferences {
   storageCategories: boolean;
   recentFiles: boolean;
   recentFilesLimit: number;
+  syncJobs: boolean;
   services: boolean;
   recentActivity: boolean;
   recentActivityLimit: number;
@@ -573,8 +574,17 @@ export interface DashboardResponse {
     s3: DashboardModuleStatus;
     sftp: DashboardModuleStatus;
     webdavMounts: DashboardModuleStatus;
+    antivirus?: { enabled: boolean; mode: string };
+    autoBackup?: { count: number; max: number; lastAt: number } | null;
     totpEnabled: boolean;
     trashRetentionDays: number;
+  };
+  sync?: {
+    total: number;
+    enabled: number;
+    running: number;
+    errors: number;
+    jobs: SyncJob[];
   };
   admin: DashboardAdminSummary | null;
   recentFiles: FileRecord[];

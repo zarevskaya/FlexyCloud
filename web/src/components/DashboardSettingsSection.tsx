@@ -5,6 +5,7 @@ import {
   FolderOpen,
   HardDrive,
   LayoutDashboard,
+  RefreshCw,
   RotateCcw,
   Settings,
   Share2,
@@ -149,6 +150,7 @@ export function DashboardSettingsSection({
         storageCategories: false,
         recentFiles: true,
         recentFilesLimit: 6,
+        syncJobs: false,
         services: false,
         recentActivity: false,
         adminOverview: false,
@@ -172,11 +174,12 @@ export function DashboardSettingsSection({
     dash.kpiTrash,
     dash.storage,
     dash.recentFiles,
+    dash.syncJobs,
     dash.services,
     dash.recentActivity,
     ...(isAdmin ? [dash.adminOverview] : []),
   ].filter(Boolean).length;
-  const totalWidgetCount = isAdmin ? 10 : 9;
+  const totalWidgetCount = isAdmin ? 11 : 10;
 
   return (
     <div className="space-y-5">
@@ -336,9 +339,18 @@ export function DashboardSettingsSection({
           />
 
           <ToggleRow
+            icon={<RefreshCw className="h-4 w-4 text-sky-400" />}
+            title="Synchronisations"
+            description="État des tâches de synchronisation S3 / SFTP / WebDAV, progression en direct et alertes d'erreur."
+            checked={dash.syncJobs}
+            disabled={saving}
+            onToggle={(v) => void patchDashboard({ syncJobs: v })}
+          />
+
+          <ToggleRow
             icon={<Settings className="h-4 w-4 text-sky-400" />}
             title="Sécurité & services"
-            description="État de la 2FA, sessions, clés d'application, WebDAV et montages S3 / SFTP / WebDAV."
+            description="État de la 2FA, sessions, antivirus ClamAV, sauvegardes auto, WebDAV et montages S3 / SFTP / WebDAV."
             checked={dash.services}
             disabled={saving}
             onToggle={(v) => void patchDashboard({ services: v })}

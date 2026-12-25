@@ -47,7 +47,7 @@ export default function App() {
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadCachedPreferences());
   const [branding, setBranding] = useState<Branding>(DEFAULT_BRANDING);
-  const [appVersion, setAppVersion] = useState<string>('1.3.4');
+  const [appVersion, setAppVersion] = useState<string>('1.3.5');
   const [wallpaperVersion, setWallpaperVersion] = useState<number>(() => Date.now());
 
   const handlePrefsChange = useCallback((next: UserPreferences) => {

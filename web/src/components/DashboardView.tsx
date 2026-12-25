@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Clock,
   Cloud,
   Database,
@@ -13,10 +15,13 @@ import {
   HardDrive,
   KeyRound,
   LayoutDashboard,
+  Lock,
+  Play,
   RefreshCw,
   Server,
   Settings,
   Share2,
+  Shield,
   ShieldCheck,
   ShieldOff,
   SlidersHorizontal,
@@ -44,7 +49,7 @@ interface DashboardViewProps {
   user: User;
   prefs: UserPreferences;
   branding: Branding;
-  onNavigateTab: (tab: 'files' | 'favorites' | 'shares' | 'trash' | 'settings') => void;
+  onNavigateTab: (tab: 'files' | 'favorites' | 'shares' | 'sync' | 'trash' | 'settings') => void;
   onOpenSettingsSection: (
     section: 'appearance' | 'dashboard' | 'security' | 'activity' | 'accounts' | 'services',
   ) => void;
@@ -110,6 +115,12 @@ const AUDIT_LABELS: Record<string, string> = {
   'admin.webdav_mount.update': 'Montage WebDAV modifié',
   'admin.webdav_mount.delete': 'Montage WebDAV supprimé',
   'admin.webdav_mount.toggle': 'Module WebDAV externe modifié',
+  'admin.antivirus.update': 'Configuration ClamAV modifiée',
+  'antivirus.threat': 'Menace bloquée (ClamAV)',
+  'antivirus.scan': 'Scan antivirus effectué',
+  'admin.config.export': 'Sauvegarde chiffrée exportée',
+  'admin.config.import': 'Sauvegarde chiffrée restaurée',
+  'admin.limits.update': 'Limites globales modifiées',
 };
 
 function formatUptime(totalSeconds: number): string {
@@ -181,6 +192,24 @@ export function DashboardView({
     void load(false);
   }, [load]);
 
+  // Rafraîchit automatiquement toutes les 2 s si une synchronisation est en cours
+  useEffect(() => {
+    if (!data?.sync?.running) return;
+    const id = setInterval(() => {
+      if (!document.hidden) void load(true);
+    }, 2000);
+    return () => clearInterval(id);
+  }, [data?.sync?.running, load]);
+
+  const handleQuickRunSync = async (jobId: string) => {
+    try {
+      await api.runSyncJob(jobId);
+      void load(true);
+    } catch (err) {
+      onApiError(err, 'Lancement de la synchronisation impossible.');
+    }
+  };
+
   const isAdmin = user.role === 'admin';
 
   if (loading && !data) {
@@ -230,7 +259,7 @@ export function DashboardView({
     );
   }
 
-  const { storage, counts, categories, services, admin, recentFiles, folderPaths, recentAudit } =
+  const { storage, counts, categories, services, sync, admin, recentFiles, folderPaths, recentAudit } =
     data;
   const quotaPct =
     storage.quotaBytes && storage.quotaBytes > 0
@@ -257,10 +286,12 @@ export function DashboardView({
           : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
 
   const showAdmin = Boolean(admin && dash.adminOverview);
+  const showSync = dash.syncJobs && Boolean(sync && sync.total > 0);
   const hasAnyWidget =
     kpiCount > 0 ||
     dash.storage ||
     dash.recentFiles ||
+    showSync ||
     dash.services ||
     dash.recentActivity ||
     showAdmin;
@@ -308,7 +339,7 @@ export function DashboardView({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <button
             type="button"
             onClick={() => onOpenSettingsSection('security')}
@@ -444,6 +475,204 @@ export function DashboardView({
                 : 'Off'}
             </span>
           </div>
+
+          <div
+            role={isAdmin ? 'button' : undefined}
+            tabIndex={isAdmin ? 0 : undefined}
+            onClick={openServices}
+            onKeyDown={(e) => {
+              if (isAdmin && (e.key === 'Enter' || e.key === ' ')) openServices();
+            }}
+            className={`flex items-center justify-between gap-2 rounded-xl border border-slate-800/70 bg-slate-950/35 px-2.5 py-2 ${serviceClickableClass}`}
+          >
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-300">
+              <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span className="truncate">Antivirus</span>
+            </span>
+            <span
+              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                services.antivirus?.enabled
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {services.antivirus?.enabled
+                ? services.antivirus.mode === 'clamd'
+                  ? 'Réseau'
+                  : 'Local'
+                : 'Off'}
+            </span>
+          </div>
+
+          {isAdmin && services.autoBackup && (
+            <button
+              type="button"
+              onClick={openServices}
+              title={
+                services.autoBackup.lastAt > 0
+                  ? `Dernière sauvegarde auto : ${formatDate(services.autoBackup.lastAt)}`
+                  : 'Sauvegarde quotidienne SQLite (rotation 7 jours)'
+              }
+              className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/70 bg-slate-950/35 px-2.5 py-2 text-left transition hover:border-slate-700"
+            >
+              <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                <HardDrive className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                <span className="truncate">Backup auto</span>
+              </span>
+              <span
+                className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                  services.autoBackup.count > 0
+                    ? 'bg-violet-500/15 text-violet-300'
+                    : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {services.autoBackup.count}/{services.autoBackup.max}
+              </span>
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  };
+
+  const renderSyncCard = () => {
+    if (!sync || sync.total === 0) return null;
+    return (
+      <section className="cloud-panel rounded-2xl border px-4 py-3.5 sm:px-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <RefreshCw
+              className={`h-4 w-4 text-sky-400 ${sync.running > 0 ? 'animate-spin' : ''}`}
+            />
+            <h2 className="text-sm font-semibold text-white">Synchronisations</h2>
+            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+              {sync.enabled}/{sync.total} active{sync.enabled > 1 ? 's' : ''}
+            </span>
+            {sync.running > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                {sync.running} en cours
+              </span>
+            )}
+            {sync.errors > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-300">
+                <AlertCircle className="h-3 w-3" />
+                {sync.errors} en erreur
+              </span>
+            )}
+            {sync.running === 0 && sync.errors === 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                Opérationnel
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('sync')}
+            className="flex items-center gap-1 text-xs font-medium text-sky-400 transition hover:text-sky-300"
+          >
+            <span>Gérer</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {sync.jobs.map((job) => {
+            const busy = job.running || job.lastStatus === 'running';
+            const p = job.progress;
+            const pct =
+              p && p.bytesTotal > 0
+                ? Math.min(100, Math.round((p.bytesDone / p.bytesTotal) * 100))
+                : p && p.filesTotal > 0
+                  ? Math.min(100, Math.round((p.filesDone / p.filesTotal) * 100))
+                  : null;
+            return (
+              <div
+                key={job.id}
+                className={`rounded-xl border px-3 py-2.5 transition ${
+                  busy
+                    ? 'border-sky-500/40 bg-sky-500/5'
+                    : job.lastStatus === 'error'
+                      ? 'border-rose-500/30 bg-rose-500/5'
+                      : 'border-slate-800/70 bg-slate-950/35'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('sync')}
+                    className="flex min-w-0 items-center gap-1.5 text-left"
+                  >
+                    <span className="truncate text-xs font-semibold text-white">{job.name}</span>
+                    {job.encryptMode !== 'none' && (
+                      <Lock className="h-3 w-3 shrink-0 text-violet-400" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleQuickRunSync(job.id)}
+                    title="Lancer maintenant"
+                    className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-sky-300 disabled:opacity-40"
+                  >
+                    {busy ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-400" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="mt-1 flex items-center gap-1.5 truncate font-mono text-[10px] text-slate-400">
+                  <span className="truncate">{job.localFolderName}</span>
+                  <span className="text-slate-600">
+                    {job.direction === 'bi' ? '↔' : job.direction === 'pull' ? '←' : '→'}
+                  </span>
+                  <span className="truncate text-slate-300">
+                    {job.targetMountName}
+                    {job.targetPath ? `/${job.targetPath}` : ''}
+                  </span>
+                </div>
+
+                {busy ? (
+                  <div className="mt-2 space-y-1">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                      {pct === null ? (
+                        <div className="h-full w-2/5 animate-pulse rounded-full bg-gradient-to-r from-sky-500 to-cyan-400" />
+                      ) : (
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 transition-all duration-500"
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-sky-300">
+                      <span className="truncate">
+                        {p?.currentFile || 'Analyse en cours…'}
+                      </span>
+                      <span className="shrink-0">
+                        {p && p.bytesPerSec > 0 ? `${formatBytes(p.bytesPerSec)}/s` : ''}
+                        {pct !== null ? ` · ${pct}%` : ''}
+                      </span>
+                    </div>
+                  </div>
+                ) : job.lastStatus === 'error' && job.lastError ? (
+                  <div className="mt-1.5 truncate text-[10px] text-rose-300" title={job.lastError}>
+                    {job.lastError}
+                  </div>
+                ) : (
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-500">
+                    <span>
+                      {job.lastRunAt ? `Dernière : ${formatDate(job.lastRunAt)}` : 'Jamais exécutée'}
+                    </span>
+                    {job.lastStatus === 'ok' && (
+                      <span className="text-emerald-400">OK</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
     );
@@ -922,6 +1151,9 @@ export function DashboardView({
           {showRecentActivity && renderRecentActivityCard()}
         </>
       )}
+
+      {/* Synchronisations */}
+      {showSync && renderSyncCard()}
 
       {/* Sécurité & services (bandeau horizontal compact) */}
       {showServices && renderServicesCard()}

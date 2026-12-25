@@ -2,6 +2,10 @@ package api
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"cloud/internal/db"
@@ -170,6 +174,97 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 
 	diskTotal, diskFree := s.diskSpace()
 
+	// Statut Antivirus ClamAV
+	avCfg := s.loadAntivirusConfig(ctx)
+
+	// Statut des sauvegardes automatiques quotidiennes (admin uniquement)
+	var autoBackup map[string]any
+	if isAdmin && strings.TrimSpace(s.cfg.DataDir) != "" {
+		backupDir := filepath.Join(s.cfg.DataDir, "backups")
+		count := 0
+		var lastAt int64
+		if entries, err := os.ReadDir(backupDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && strings.HasPrefix(e.Name(), "flexycloud-auto-") && strings.HasSuffix(e.Name(), ".db") {
+					count++
+					if info, ierr := e.Info(); ierr == nil {
+						if mt := info.ModTime().Unix(); mt > lastAt {
+							lastAt = mt
+						}
+					}
+				}
+			}
+		}
+		autoBackup = map[string]any{
+			"count":  count,
+			"max":    7,
+			"lastAt": lastAt,
+		}
+	}
+
+	// Résumé des tâches de synchronisation de l'utilisateur
+	syncSummary := map[string]any{
+		"total":   0,
+		"enabled": 0,
+		"running": 0,
+		"errors":  0,
+		"jobs":    []syncJobResponse{},
+	}
+	if jobs, err := s.repo.ListSyncJobsByUser(ctx, u.ID); err == nil && len(jobs) > 0 {
+		enriched := make([]syncJobResponse, 0, len(jobs))
+		enabledCount, runningCount, errorCount := 0, 0, 0
+		for _, j := range jobs {
+			ej := s.enrichSyncJob(ctx, u, j)
+			if ej.Enabled {
+				enabledCount++
+			}
+			if ej.Running || ej.LastStatus == "running" {
+				runningCount++
+			} else if ej.LastStatus == "error" {
+				errorCount++
+			}
+			enriched = append(enriched, ej)
+		}
+		// Priorité d'affichage : en cours > en erreur > actifs récents
+		sort.SliceStable(enriched, func(i, j int) bool {
+			rank := func(x syncJobResponse) int {
+				if x.Running || x.LastStatus == "running" {
+					return 0
+				}
+				if x.LastStatus == "error" {
+					return 1
+				}
+				if x.Enabled {
+					return 2
+				}
+				return 3
+			}
+			ri, rj := rank(enriched[i]), rank(enriched[j])
+			if ri != rj {
+				return ri < rj
+			}
+			var ti, tj int64
+			if enriched[i].LastRunAt != nil {
+				ti = *enriched[i].LastRunAt
+			}
+			if enriched[j].LastRunAt != nil {
+				tj = *enriched[j].LastRunAt
+			}
+			return ti > tj
+		})
+		preview := enriched
+		if len(preview) > 4 {
+			preview = preview[:4]
+		}
+		syncSummary = map[string]any{
+			"total":   len(jobs),
+			"enabled": enabledCount,
+			"running": runningCount,
+			"errors":  errorCount,
+			"jobs":    preview,
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"storage": map[string]any{
 			"usedBytes":      stats.ActiveBytes + stats.TrashBytes,
@@ -196,9 +291,12 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 			"s3":                 s3Status,
 			"sftp":               sftpStatus,
 			"webdavMounts":       webdavExtStatus,
+			"antivirus":          map[string]any{"enabled": avCfg.Enabled, "mode": avCfg.Mode},
+			"autoBackup":         autoBackup,
 			"totpEnabled":        u.TOTPEnabled,
 			"trashRetentionDays": s.defaultTrashRetentionDays(ctx),
 		},
+		"sync":        syncSummary,
 		"admin":       adminSummary,
 		"recentFiles": recentFiles,
 		"folderPaths": folderPaths,
