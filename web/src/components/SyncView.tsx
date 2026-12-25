@@ -168,7 +168,9 @@ export function SyncView({
   useEffect(() => {
     const hasRunning = jobs.some((j) => j.running || j.lastStatus === 'running');
     if (!hasRunning) return;
-    const id = setInterval(() => void loadJobs(true), 2500);
+    const id = setInterval(() => {
+      if (!document.hidden) void loadJobs(true);
+    }, 5000);
     return () => clearInterval(id);
   }, [jobs, loadJobs]);
 

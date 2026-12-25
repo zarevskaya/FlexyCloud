@@ -200,9 +200,8 @@
 }
 
 .cloud-panel {
-  background-color: color-mix(in srgb, var(--cloud-panel-base) calc(var(--cloud-card-opacity) * 100%), transparent);
+  background-color: color-mix(in srgb, var(--cloud-panel-base) calc(max(var(--cloud-card-opacity), 0.90) * 100%), transparent);
   border-color: var(--cloud-panel-border);
-  backdrop-filter: blur(14px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 12px 32px -14px rgba(2, 6, 23, 0.55);
 }
 
