@@ -3,6 +3,7 @@ import {
   Database,
   FolderOpen,
   HardDrive,
+  Images,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -25,6 +26,7 @@ import { formatBytes } from '../utils/format';
 export type DriveTabMode =
   | 'dashboard'
   | 'files'
+  | 'photos'
   | 'favorites'
   | 'shares'
   | 'sync'
@@ -126,6 +128,7 @@ export function DriveSidebar({
               [
                 { id: 'dashboard', label: 'Tableau de bord', Icon: LayoutDashboard },
                 { id: 'files', label: 'Mes fichiers', Icon: FolderOpen },
+                { id: 'photos', label: 'Photos', Icon: Images },
                 { id: 'favorites', label: 'Favoris', Icon: Star, badge: starredCount },
                 { id: 'shares', label: 'Partages', Icon: Share2 },
                 { id: 'sync', label: 'Synchronisations', Icon: RefreshCw },

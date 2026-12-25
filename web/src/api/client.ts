@@ -17,6 +17,7 @@ import type {
   InstanceLimits,
   ListResponse,
   NotifyConfigView,
+  PhotosResponse,
   PublicShareInfo,
   S3ListResponse,
   S3MountAdmin,
@@ -267,7 +268,20 @@ export const api = {
     if (filters?.tag) params.set('tag', filters.tag);
     if (filters?.days) params.set('days', filters.days);
     if (filters?.size) params.set('size', filters.size);
+    if (filters?.content) params.set('content', '1');
     return request<SearchResponse>(`/api/v1/search?${params.toString()}`);
+  },
+
+  listPhotos(
+    kind: '' | 'image' | 'video' = '',
+    limit = 180,
+    offset = 0,
+  ): Promise<PhotosResponse> {
+    const params = new URLSearchParams();
+    if (kind) params.set('kind', kind);
+    params.set('limit', String(limit));
+    params.set('offset', String(offset));
+    return request<PhotosResponse>(`/api/v1/photos?${params.toString()}`);
   },
 
   extractZip(fileId: string): Promise<{ folder: Folder; extractedFiles: number; skipped: number }> {
@@ -1016,11 +1030,115 @@ export const api = {
     return `/api/v1/folders/${encodeURIComponent(id)}/archive`;
   },
 
-  uploadFile(
+  async uploadFile(
     file: File,
     folderId: string | null,
     onProgress?: (percent: number, bytesPerSec?: number) => void,
   ): Promise<FileRecord> {
+    // Upload reprenable par morceaux (8 Mo) pour les fichiers >= 16 Mo
+    const CHUNK_THRESHOLD = 16 * 1024 * 1024;
+    const CHUNK_SIZE = 8 * 1024 * 1024;
+    if (file.size >= CHUNK_THRESHOLD) {
+      const init = await request<{
+        uploadId: string;
+        chunkSize: number;
+        totalChunks: number;
+        receivedChunks: number[];
+      }>('/api/v1/uploads/init', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: file.name,
+          size: file.size,
+          folderId,
+          chunkSize: CHUNK_SIZE,
+        }),
+      });
+      const received = new Set<number>(init.receivedChunks ?? []);
+      const chunkSize = init.chunkSize || CHUNK_SIZE;
+      const startTime = performance.now();
+      let completedBytes = 0;
+      for (const idx of received) {
+        const s = idx * chunkSize;
+        completedBytes += Math.min(chunkSize, Math.max(0, file.size - s));
+      }
+
+      const sendChunk = (idx: number, blob: Blob, baseBytes: number) =>
+        new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open(
+            'PUT',
+            `/api/v1/uploads/${encodeURIComponent(init.uploadId)}/chunk/${idx}`,
+          );
+          xhr.withCredentials = true;
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && onProgress) {
+              const totalLoaded = Math.min(file.size, baseBytes + ev.loaded);
+              const elapsed = Math.max(0.05, (performance.now() - startTime) / 1000);
+              onProgress(
+                Math.min(99, Math.round((totalLoaded / file.size) * 100)),
+                totalLoaded / elapsed,
+              );
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+              return;
+            }
+            let msg = `Échec morceau ${idx + 1} (HTTP ${xhr.status})`;
+            try {
+              const d = JSON.parse(xhr.responseText);
+              if (d?.error) msg = d.error;
+            } catch {
+              // ignore
+            }
+            reject(new ApiError(xhr.status, msg));
+          };
+          xhr.onerror = () => reject(new ApiError(0, 'Erreur réseau pendant le transfert'));
+          xhr.onabort = () => reject(new ApiError(0, 'Transfert annulé'));
+          xhr.send(blob);
+        });
+
+      for (let i = 0; i < init.totalChunks; i++) {
+        if (received.has(i)) continue;
+        const start = i * chunkSize;
+        const end = Math.min(file.size, start + chunkSize);
+        const slice = file.slice(start, end);
+        let lastErr: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            await sendChunk(i, slice, completedBytes);
+            lastErr = null;
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          }
+        }
+        if (lastErr) {
+          throw lastErr;
+        }
+        completedBytes += end - start;
+        if (onProgress) {
+          const elapsed = Math.max(0.05, (performance.now() - startTime) / 1000);
+          onProgress(
+            Math.min(99, Math.round((completedBytes / file.size) * 100)),
+            completedBytes / elapsed,
+          );
+        }
+      }
+
+      const rec = await request<FileRecord>(
+        `/api/v1/uploads/${encodeURIComponent(init.uploadId)}/complete`,
+        { method: 'POST' },
+      );
+      if (onProgress) onProgress(100);
+      return rec;
+    }
+
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const qs = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : '';

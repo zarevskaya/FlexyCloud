@@ -6,7 +6,7 @@
 Stockez, éditez, partagez et synchronisez vos fichiers depuis votre navigateur, votre mobile ou votre explorateur de fichiers.</p>
 
 <p align="center">
-  <a href="https://github.com/zarevskaya/FlexyCloud/releases"><img src="https://img.shields.io/badge/version-1.4.0-blue" alt="Version 1.4.0"></a>
+  <a href="https://github.com/zarevskaya/FlexyCloud/releases"><img src="https://img.shields.io/badge/version-1.5.0-blue" alt="Version 1.5.0"></a>
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker Compose">
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8" alt="Go 1.26">
 </p>

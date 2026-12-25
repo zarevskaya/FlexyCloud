@@ -53,6 +53,7 @@ export interface SearchFilters {
   tag?: string;
   days?: '' | '7' | '30' | '90';
   size?: '' | 'small' | 'medium' | 'large';
+  content?: boolean;
 }
 
 export interface InstanceLimits {
@@ -449,6 +450,19 @@ export interface SearchResponse {
   folders: Folder[];
   files: FileRecord[];
   folderPaths: Record<string, string>;
+  snippets?: Record<string, string>;
+}
+
+export interface PhotoItem extends FileRecord {
+  takenAt: number;
+  mediaKind: 'image' | 'video';
+}
+
+export interface PhotosResponse {
+  items: PhotoItem[];
+  total: number;
+  offset: number;
+  limit: number;
 }
 
 export interface ShareRecord {

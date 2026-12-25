@@ -92,6 +92,9 @@ const SharesView = lazy(() =>
 const SyncView = lazy(() =>
   import('../components/SyncView').then((m) => ({ default: m.SyncView })),
 );
+const PhotosView = lazy(() =>
+  import('../components/PhotosView').then((m) => ({ default: m.PhotosView })),
+);
 const DashboardView = lazy(() =>
   import('../components/DashboardView').then((m) => ({ default: m.DashboardView })),
 );
@@ -164,6 +167,7 @@ interface NavLocation {
 const VALID_TABS = new Set<TabMode>([
   'dashboard',
   'files',
+  'photos',
   'favorites',
   'shares',
   'sync',
@@ -382,6 +386,7 @@ export function DrivePage({
     folders: Folder[];
     files: FileRecord[];
     folderPaths: Record<string, string>;
+    snippets?: Record<string, string>;
   } | null>(null);
 
   // Tags colorés & historique des versions
@@ -416,6 +421,7 @@ export function DrivePage({
   const [creatingFolder, setCreatingFolder] = useState(false);
 
   const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
+  const [previewSiblings, setPreviewSiblings] = useState<FileRecord[] | null>(null);
   const [editorState, setEditorState] = useState<{ open: boolean; file: FileRecord | null }>({
     open: false,
     file: null,
@@ -740,6 +746,7 @@ export function DrivePage({
             folders: res.folders ?? [],
             files: res.files ?? [],
             folderPaths: res.folderPaths ?? {},
+            snippets: res.snippets ?? {},
           });
         })
         .catch((err) => {
@@ -1806,6 +1813,19 @@ export function DrivePage({
                     <option value="large">&gt; 50 Mo</option>
                   </select>
 
+                  <button
+                    type="button"
+                    onClick={() => setFilters((f) => ({ ...f, content: !f.content }))}
+                    title="Rechercher aussi à l'intérieur des fichiers texte, Markdown, JSON et code"
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                      filters.content
+                        ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-inset ring-cyan-500/40'
+                        : 'bg-slate-950/50 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                    }`}
+                  >
+                    Dans le contenu
+                  </button>
+
                   {allTags.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 border-l border-slate-800 pl-2">
                       {allTags.map((t) => {
@@ -2324,6 +2344,11 @@ export function DrivePage({
                                 );
                               })}
                             </div>
+                            {isSearching && searchResults?.snippets?.[file.id] && (
+                              <div className="mt-1 truncate rounded bg-slate-950/70 px-2 py-0.5 font-mono text-[10px] text-cyan-300/90">
+                                {searchResults.snippets[file.id]}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -3107,6 +3132,16 @@ export function DrivePage({
               </Suspense>
             );
           })()
+        ) : tab === 'photos' ? (
+          <Suspense fallback={<ViewFallback />}>
+            <PhotosView
+              onPreview={(file, gallery) => {
+                setPreviewSiblings(gallery);
+                setPreviewFile(file);
+              }}
+              onApiError={handleApiError}
+            />
+          </Suspense>
         ) : tab === 'shares' ? (
           <Suspense fallback={<ViewFallback />}>
             <SharesView onNotify={notify} onApiError={handleApiError} />
@@ -3349,13 +3384,17 @@ export function DrivePage({
         <Suspense fallback={null}>
           <PreviewModal
             file={previewFile}
-            siblings={sortedFiles}
+            siblings={previewSiblings ?? sortedFiles}
             onSelect={(f) => setPreviewFile(f)}
             onEdit={(f) => {
               setPreviewFile(null);
+              setPreviewSiblings(null);
               setEditorState({ open: true, file: f });
             }}
-            onClose={() => setPreviewFile(null)}
+            onClose={() => {
+              setPreviewFile(null);
+              setPreviewSiblings(null);
+            }}
           />
         </Suspense>
       )}

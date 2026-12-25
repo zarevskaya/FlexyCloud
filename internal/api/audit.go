@@ -138,6 +138,7 @@ func (s *Server) RunMaintenance(ctx context.Context) (purgedBlobs int) {
 	}
 	s.RunScheduledAntivirusScan(ctx)
 	s.runAutoDBBackupIfDue(ctx, now)
+	s.cleanupStaleChunkUploads(ctx, now)
 	return purgedBlobs
 }
 

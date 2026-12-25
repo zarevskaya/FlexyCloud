@@ -548,6 +548,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	tagID := strings.TrimSpace(r.URL.Query().Get("tag"))
 	daysStr := strings.TrimSpace(r.URL.Query().Get("days"))
 	sizeFilter := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("size"))) // "small" (<1Mo), "medium" (1-50Mo), "large" (>50Mo)
+	searchContent := r.URL.Query().Get("content") == "1" || r.URL.Query().Get("content") == "true"
 
 	hasFilter := ftype != "" || tagID != "" || daysStr != "" || sizeFilter != ""
 	if len(q) == 0 && !hasFilter {
@@ -556,6 +557,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			"folders":     []db.Folder{},
 			"files":       []db.FileRecord{},
 			"folderPaths": map[string]string{},
+			"snippets":    map[string]string{},
 		})
 		return
 	}
@@ -585,6 +587,44 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "recherche impossible"})
 		return
+	}
+
+	snippets := map[string]string{}
+	if searchContent && len(q) >= 2 {
+		qLower := strings.ToLower(q)
+		seenIDs := make(map[string]bool, len(res.Files))
+		for _, f := range res.Files {
+			seenIDs[f.ID] = true
+		}
+		if allFiles, fErr := s.repo.ListAllActiveFiles(r.Context()); fErr == nil {
+			deadline := time.Now().Add(3 * time.Second)
+			scanned := 0
+			for _, f := range allFiles {
+				if f.UserID != u.ID || f.Size <= 0 || f.Size > 2<<20 {
+					continue
+				}
+				if !isFullTextSearchable(f) {
+					continue
+				}
+				if scanned >= 500 || time.Now().After(deadline) {
+					break
+				}
+				scanned++
+				rc, _, gErr := s.store.Get(r.Context(), f.StorageKey)
+				if gErr != nil {
+					continue
+				}
+				raw, _ := io.ReadAll(io.LimitReader(rc, 512*1024))
+				_ = rc.Close()
+				if snippet, ok := extractTextSnippet(string(raw), qLower); ok {
+					snippets[f.ID] = snippet
+					if !seenIDs[f.ID] {
+						seenIDs[f.ID] = true
+						res.Files = append(res.Files, f)
+					}
+				}
+			}
+		}
 	}
 
 	// Si un filtre de fichier est actif, masque les dossiers et filtre les fichiers
@@ -665,5 +705,51 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		"folders":     res.Folders,
 		"files":       res.Files,
 		"folderPaths": paths,
+		"snippets":    snippets,
 	})
+}
+
+func isFullTextSearchable(f db.FileRecord) bool {
+	if strings.HasPrefix(f.MimeType, "text/") || f.MimeType == "application/json" || f.MimeType == "application/xml" || f.MimeType == "application/javascript" {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(f.Name))
+	switch ext {
+	case ".txt", ".md", ".markdown", ".json", ".yaml", ".yml", ".toml", ".ini", ".conf", ".env", ".log",
+		".csv", ".tsv", ".xml", ".html", ".htm", ".css", ".js", ".jsx", ".ts", ".tsx", ".go", ".py",
+		".rs", ".sh", ".bash", ".zsh", ".sql", ".c", ".h", ".cpp", ".java", ".php", ".rb", ".dockerfile":
+		return true
+	}
+	return false
+}
+
+func extractTextSnippet(text, qLower string) (string, bool) {
+	lower := strings.ToLower(text)
+	idx := strings.Index(lower, qLower)
+	if idx < 0 {
+		return "", false
+	}
+	start := idx - 45
+	if start < 0 {
+		start = 0
+	}
+	end := idx + len(qLower) + 75
+	if end > len(text) {
+		end = len(text)
+	}
+	// Aligne sur des frontières UTF-8 valides
+	for start > 0 && (text[start]&0xC0) == 0x80 {
+		start--
+	}
+	for end < len(text) && (text[end]&0xC0) == 0x80 {
+		end++
+	}
+	frag := strings.Join(strings.Fields(text[start:end]), " ")
+	if start > 0 {
+		frag = "…" + frag
+	}
+	if end < len(text) {
+		frag = frag + "…"
+	}
+	return frag, true
 }
