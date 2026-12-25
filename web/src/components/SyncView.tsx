@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Server,
   Shield,
+  Square,
   Trash2,
   X,
   Zap,
@@ -128,6 +129,7 @@ export function SyncView({
   const [encryptPassword, setEncryptPassword] = useState('');
   const [scheduleMinutes, setScheduleMinutes] = useState(60);
   const [autoOnChange, setAutoOnChange] = useState(true);
+  const [excludePatterns, setExcludePatterns] = useState('');
   const [saving, setSaving] = useState(false);
 
   const allTargets = useMemo(() => {
@@ -201,6 +203,7 @@ export function SyncView({
     setEncryptPassword('');
     setScheduleMinutes(60);
     setAutoOnChange(true);
+    setExcludePatterns('');
     setModalOpen(true);
   };
 
@@ -217,6 +220,7 @@ export function SyncView({
     setEncryptPassword('');
     setScheduleMinutes(j.scheduleMinutes);
     setAutoOnChange(j.autoOnChange);
+    setExcludePatterns(j.excludePatterns || '');
     setModalOpen(true);
   };
 
@@ -245,6 +249,7 @@ export function SyncView({
         encryptMode,
         scheduleMinutes,
         autoOnChange,
+        excludePatterns: excludePatterns.trim(),
       };
       if (encryptPassword) {
         payload.encryptPassword = encryptPassword;
@@ -272,6 +277,16 @@ export function SyncView({
       await loadJobs(true);
     } catch (err) {
       onApiError(err, 'Lancement impossible');
+    }
+  };
+
+  const handleCancel = async (j: SyncJob) => {
+    try {
+      await api.cancelSyncJob(j.id);
+      onNotify('ok', `Arrêt demandé pour « ${j.name} ».`);
+      await loadJobs(true);
+    } catch (err) {
+      onApiError(err, 'Annulation impossible');
     }
   };
 
@@ -462,16 +477,27 @@ export function SyncView({
 
                   {/* Actions */}
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleRun(j)}
-                      disabled={isBusy}
-                      title="Synchroniser maintenant"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/25 disabled:opacity-50"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
-                      Synchroniser
-                    </button>
+                    {isBusy ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleCancel(j)}
+                        title="Arrêter la synchronisation en cours"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-500/25"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        Arrêter
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleRun(j)}
+                        title="Synchroniser maintenant"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/25"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Synchroniser
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void openHistory(j)}
@@ -818,6 +844,40 @@ export function SyncView({
                     Auto après modification
                   </label>
                 </div>
+              </div>
+
+              {/* Règles d'exclusion */}
+              <div>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+                  <label className="text-slate-300">Exclusions (motifs séparés par virgule ou ligne)</label>
+                  <div className="flex flex-wrap gap-1">
+                    {['*.tmp', '.DS_Store', 'node_modules', '@eaDir', 'Thumbs.db'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          const list = excludePatterns
+                            .split(/[\n,;]+/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          if (!list.includes(preset)) {
+                            setExcludePatterns([...list, preset].join(', '));
+                          }
+                        }}
+                        className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 hover:bg-slate-700 hover:text-white"
+                      >
+                        +{preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Ex. *.tmp, .DS_Store, node_modules, @eaDir"
+                  value={excludePatterns}
+                  onChange={(e) => setExcludePatterns(e.target.value)}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-sky-500 focus:outline-none"
+                />
               </div>
             </div>
 

@@ -420,6 +420,7 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
     channel: NotifyConfigView['channel'];
     url: string;
     alertAntivirus: boolean;
+    alertSyncError: boolean;
   } | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [channel, setChannel] = useState<NotifyConfigView['channel']>('webhook');
@@ -427,6 +428,7 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
   const [token, setToken] = useState('');
   const [hasToken, setHasToken] = useState(false);
   const [alertAntivirus, setAlertAntivirus] = useState(true);
+  const [alertSyncError, setAlertSyncError] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -439,11 +441,14 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
         setUrl(res.url || '');
         setHasToken(res.hasToken);
         setAlertAntivirus(res.alertAntivirus);
+        const syncErr = res.alertSyncError ?? true;
+        setAlertSyncError(syncErr);
         setSavedState({
           enabled: res.enabled,
           channel: res.channel,
           url: res.url || '',
           alertAntivirus: res.alertAntivirus,
+          alertSyncError: syncErr,
         });
       })
       .catch(() => {});
@@ -456,6 +461,7 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
       channel !== savedState.channel ||
       url !== savedState.url ||
       alertAntivirus !== savedState.alertAntivirus ||
+      alertSyncError !== savedState.alertSyncError ||
       token.trim() !== '');
 
   function handleReset() {
@@ -464,6 +470,7 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
     setChannel(savedState.channel);
     setUrl(savedState.url);
     setAlertAntivirus(savedState.alertAntivirus);
+    setAlertSyncError(savedState.alertSyncError);
     setToken('');
   }
 
@@ -480,6 +487,7 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
         channel,
         url,
         alertAntivirus,
+        alertSyncError,
       };
       if (token.trim() !== '') {
         patch.token = token.trim();
@@ -492,6 +500,7 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
         channel: res.channel,
         url: res.url || '',
         alertAntivirus: res.alertAntivirus,
+        alertSyncError: res.alertSyncError ?? true,
       });
       onNotify('ok', 'Paramètres de notifications enregistrés.');
     } catch (err) {
@@ -615,6 +624,18 @@ export function NotificationsSettingsCard({ onNotify, onApiError }: AntivirusAnd
               />
             </div>
           </div>
+
+          <SettingsRow
+            title="Alertes d'échec de synchronisation"
+            description="Prévenir lorsqu'une tâche de synchronisation (planifiée, auto ou manuelle) échoue."
+            control={
+              <SettingsSwitch
+                size="sm"
+                checked={alertSyncError}
+                onChange={setAlertSyncError}
+              />
+            }
+          />
 
           <div className="flex justify-end">
             <button

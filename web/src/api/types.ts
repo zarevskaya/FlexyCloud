@@ -111,6 +111,7 @@ export interface NotifyConfigView {
   url: string;
   hasToken: boolean;
   alertAntivirus: boolean;
+  alertSyncError?: boolean;
 }
 
 export interface AuthStatus {
@@ -625,6 +626,7 @@ export interface SyncJob {
   hasEncryptKey: boolean;
   scheduleMinutes: number;
   autoOnChange: boolean;
+  excludePatterns?: string;
   enabled: boolean;
   lastRunAt: number | null;
   lastStatus: '' | 'running' | 'ok' | 'error';
@@ -649,6 +651,7 @@ export interface SyncJobInput {
   encryptPassword?: string;
   scheduleMinutes: number;
   autoOnChange: boolean;
+  excludePatterns?: string;
   enabled?: boolean;
 }
 

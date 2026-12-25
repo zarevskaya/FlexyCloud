@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   ShieldOff,
   SlidersHorizontal,
+  Square,
   Star,
   Trash2,
   Users,
@@ -207,6 +208,15 @@ export function DashboardView({
       void load(true);
     } catch (err) {
       onApiError(err, 'Lancement de la synchronisation impossible.');
+    }
+  };
+
+  const handleQuickCancelSync = async (jobId: string) => {
+    try {
+      await api.cancelSyncJob(jobId);
+      void load(true);
+    } catch (err) {
+      onApiError(err, 'Arrêt de la synchronisation impossible.');
     }
   };
 
@@ -608,19 +618,25 @@ export function DashboardView({
                       <Lock className="h-3 w-3 shrink-0 text-violet-400" />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleQuickRunSync(job.id)}
-                    title="Lancer maintenant"
-                    className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-sky-300 disabled:opacity-40"
-                  >
-                    {busy ? (
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-400" />
-                    ) : (
+                  {busy ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickCancelSync(job.id)}
+                      title="Arrêter la synchronisation"
+                      className="rounded-lg p-1 text-rose-400 transition hover:bg-rose-500/15 hover:text-rose-300"
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickRunSync(job.id)}
+                      title="Lancer maintenant"
+                      className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-sky-300"
+                    >
                       <Play className="h-3.5 w-3.5" />
-                    )}
-                  </button>
+                    </button>
+                  )}
                 </div>
 
                 <div className="mt-1 flex items-center gap-1.5 truncate font-mono text-[10px] text-slate-400">

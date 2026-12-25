@@ -158,6 +158,7 @@ interface NavLocation {
   tab: TabMode;
   folderId: string | null;
   mountId: string | null;
+  remotePath: string;
 }
 
 const VALID_TABS = new Set<TabMode>([
@@ -174,14 +175,19 @@ const VALID_TABS = new Set<TabMode>([
 ]);
 
 function parseNavHash(fallbackTab: TabMode): NavLocation {
-  const raw = window.location.hash.replace(/^#\/?/, '').trim();
-  if (!raw) {
-    return { tab: fallbackTab, folderId: null, mountId: null };
+  const rawHash = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!rawHash) {
+    return { tab: fallbackTab, folderId: null, mountId: null, remotePath: '' };
   }
-  const [seg0, ...rest] = raw.split('/');
+  const qIdx = rawHash.indexOf('?');
+  const pathPart = qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash;
+  const queryPart = qIdx >= 0 ? rawHash.slice(qIdx + 1) : '';
+  const remotePath = queryPart ? new URLSearchParams(queryPart).get('path') || '' : '';
+
+  const [seg0, ...rest] = pathPart.split('/');
   const candidate = seg0 as TabMode;
   if (!VALID_TABS.has(candidate)) {
-    return { tab: fallbackTab, folderId: null, mountId: null };
+    return { tab: fallbackTab, folderId: null, mountId: null, remotePath: '' };
   }
   let decodedRest: string | null = null;
   if (rest.length > 0) {
@@ -192,12 +198,12 @@ function parseNavHash(fallbackTab: TabMode): NavLocation {
     }
   }
   if (candidate === 'files') {
-    return { tab: 'files', folderId: decodedRest, mountId: null };
+    return { tab: 'files', folderId: decodedRest, mountId: null, remotePath: '' };
   }
   if (candidate === 's3' || candidate === 'sftp' || candidate === 'webdav') {
-    return { tab: candidate, folderId: null, mountId: decodedRest };
+    return { tab: candidate, folderId: null, mountId: decodedRest, remotePath };
   }
-  return { tab: candidate, folderId: null, mountId: null };
+  return { tab: candidate, folderId: null, mountId: null, remotePath: '' };
 }
 
 function buildNavHash(
@@ -206,18 +212,20 @@ function buildNavHash(
   activeMountId: string | null,
   activeSftpId: string | null,
   activeWebdavId: string | null,
+  remotePath: string,
 ): string {
   if (tab === 'files' && folderId) {
     return `#/files/${encodeURIComponent(folderId)}`;
   }
+  const qs = remotePath ? `?path=${encodeURIComponent(remotePath)}` : '';
   if (tab === 's3' && activeMountId) {
-    return `#/s3/${encodeURIComponent(activeMountId)}`;
+    return `#/s3/${encodeURIComponent(activeMountId)}${qs}`;
   }
   if (tab === 'sftp' && activeSftpId) {
-    return `#/sftp/${encodeURIComponent(activeSftpId)}`;
+    return `#/sftp/${encodeURIComponent(activeSftpId)}${qs}`;
   }
   if (tab === 'webdav' && activeWebdavId) {
-    return `#/webdav/${encodeURIComponent(activeWebdavId)}`;
+    return `#/webdav/${encodeURIComponent(activeWebdavId)}${qs}`;
   }
   return `#/${tab}`;
 }
@@ -297,13 +305,21 @@ export function DrivePage({
   const [activeWebdavId, setActiveWebdavId] = useState<string | null>(
     initialNav.tab === 'webdav' ? initialNav.mountId : null,
   );
+  const [remotePath, setRemotePath] = useState<string>(initialNav.remotePath);
 
   // Synchronisation de l'historique navigateur (Précédent / Suivant + F5)
   const applyingPopstateRef = useRef(false);
   const initializedHistoryRef = useRef(false);
 
   useEffect(() => {
-    const nextHash = buildNavHash(tab, folderId, activeMountId, activeSftpId, activeWebdavId);
+    const nextHash = buildNavHash(
+      tab,
+      folderId,
+      activeMountId,
+      activeSftpId,
+      activeWebdavId,
+      remotePath,
+    );
     if (!initializedHistoryRef.current) {
       initializedHistoryRef.current = true;
       if (window.location.hash !== nextHash) {
@@ -325,7 +341,7 @@ export function DrivePage({
       return;
     }
     window.history.pushState(null, '', nextHash);
-  }, [tab, folderId, activeMountId, activeSftpId, activeWebdavId]);
+  }, [tab, folderId, activeMountId, activeSftpId, activeWebdavId, remotePath]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -333,6 +349,7 @@ export function DrivePage({
       applyingPopstateRef.current = true;
       setTab(nav.tab);
       setFolderId(nav.tab === 'files' ? nav.folderId : null);
+      setRemotePath(nav.remotePath);
       if (nav.tab === 's3' && nav.mountId) setActiveMountId(nav.mountId);
       if (nav.tab === 'sftp' && nav.mountId) setActiveSftpId(nav.mountId);
       if (nav.tab === 'webdav' && nav.mountId) setActiveWebdavId(nav.mountId);
@@ -1444,14 +1461,17 @@ export function DrivePage({
         }}
         onSelectS3={(id) => {
           setActiveMountId(id);
+          setRemotePath('');
           setTab('s3');
         }}
         onSelectSftp={(id) => {
           setActiveSftpId(id);
+          setRemotePath('');
           setTab('sftp');
         }}
         onSelectWebdav={(id) => {
           setActiveWebdavId(id);
+          setRemotePath('');
           setTab('webdav');
         }}
         onGoHome={() => {
@@ -3027,6 +3047,8 @@ export function DrivePage({
                   protocol="s3"
                   mount={activeMount}
                   prefs={prefs}
+                  initialPath={remotePath}
+                  onPathChange={setRemotePath}
                   onNotify={notify}
                   onApiError={handleApiError}
                 />
@@ -3049,6 +3071,8 @@ export function DrivePage({
                   protocol="sftp"
                   mount={activeSftp}
                   prefs={prefs}
+                  initialPath={remotePath}
+                  onPathChange={setRemotePath}
                   onNotify={notify}
                   onApiError={handleApiError}
                 />
@@ -3075,6 +3099,8 @@ export function DrivePage({
                   protocol="webdav"
                   mount={activeWebdav}
                   prefs={prefs}
+                  initialPath={remotePath}
+                  onPathChange={setRemotePath}
                   onNotify={notify}
                   onApiError={handleApiError}
                 />

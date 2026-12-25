@@ -51,6 +51,7 @@ type NotifyConfig struct {
 	URL            string `json:"url"`
 	TokenEnc       string `json:"tokenEnc,omitempty"`
 	AlertAntivirus bool   `json:"alertAntivirus"`
+	AlertSyncError bool   `json:"alertSyncError"`
 }
 
 var (
@@ -133,6 +134,7 @@ func (s *Server) loadNotifyConfig(ctx context.Context) NotifyConfig {
 		Enabled:        false,
 		Channel:        "webhook",
 		AlertAntivirus: true,
+		AlertSyncError: true,
 	}
 	settings, err := s.repo.GetAppSettings(ctx)
 	if err != nil {
@@ -632,6 +634,7 @@ func (s *Server) handleAdminGetNotifications(w http.ResponseWriter, r *http.Requ
 		"url":            cfg.URL,
 		"hasToken":       cfg.TokenEnc != "",
 		"alertAntivirus": cfg.AlertAntivirus,
+		"alertSyncError": cfg.AlertSyncError,
 	})
 }
 
@@ -643,6 +646,7 @@ func (s *Server) handleAdminUpdateNotifications(w http.ResponseWriter, r *http.R
 		URL            *string `json:"url"`
 		Token          *string `json:"token"`
 		AlertAntivirus *bool   `json:"alertAntivirus"`
+		AlertSyncError *bool   `json:"alertSyncError"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
@@ -686,6 +690,9 @@ func (s *Server) handleAdminUpdateNotifications(w http.ResponseWriter, r *http.R
 	}
 	if body.AlertAntivirus != nil {
 		cur.AlertAntivirus = *body.AlertAntivirus
+	}
+	if body.AlertSyncError != nil {
+		cur.AlertSyncError = *body.AlertSyncError
 	}
 
 	raw, _ := json.Marshal(cur)

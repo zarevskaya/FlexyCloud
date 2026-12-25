@@ -24,6 +24,7 @@ type SyncJob struct {
 	HasEncryptKey   bool    `json:"hasEncryptKey"`
 	ScheduleMinutes int     `json:"scheduleMinutes"`
 	AutoOnChange    bool    `json:"autoOnChange"`
+	ExcludePatterns string  `json:"excludePatterns"`
 	Enabled         bool    `json:"enabled"`
 	LastRunAt       *int64  `json:"lastRunAt"`
 	LastStatus      string  `json:"lastStatus"`
@@ -71,7 +72,7 @@ func scanSyncJob(s interface{ Scan(dest ...any) error }) (SyncJob, error) {
 	err := s.Scan(
 		&j.ID, &j.UserID, &j.Name, &localFolder, &j.TargetType, &j.TargetMountID, &j.TargetPath,
 		&j.Direction, &delMirror, &j.ConflictPolicy, &j.EncryptMode, &j.EncryptKeyEnc, &j.EncryptSalt,
-		&j.ScheduleMinutes, &autoChange, &enabled, &lastRun, &j.LastStatus, &j.LastError, &j.LastSummary,
+		&j.ScheduleMinutes, &autoChange, &j.ExcludePatterns, &enabled, &lastRun, &j.LastStatus, &j.LastError, &j.LastSummary,
 		&j.CreatedAt, &j.UpdatedAt,
 	)
 	if err != nil {
@@ -94,7 +95,7 @@ func scanSyncJob(s interface{ Scan(dest ...any) error }) (SyncJob, error) {
 
 const syncJobColumns = `id, user_id, name, local_folder_id, target_type, target_mount_id, target_path,
 	direction, delete_mirror, conflict_policy, encrypt_mode, encrypt_key_enc, encrypt_salt,
-	schedule_minutes, auto_on_change, enabled, last_run_at, last_status, last_error, last_summary,
+	schedule_minutes, auto_on_change, exclude_patterns, enabled, last_run_at, last_status, last_error, last_summary,
 	created_at, updated_at`
 
 func (r *SQLiteRepo) CreateSyncJob(ctx context.Context, j SyncJob) error {
@@ -106,10 +107,10 @@ func (r *SQLiteRepo) CreateSyncJob(ctx context.Context, j SyncJob) error {
 		j.UpdatedAt = now
 	}
 	_, err := r.db.ExecContext(ctx, `INSERT INTO sync_jobs (`+syncJobColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		j.ID, j.UserID, j.Name, j.LocalFolderID, j.TargetType, j.TargetMountID, j.TargetPath,
 		j.Direction, boolToInt(j.DeleteMirror), j.ConflictPolicy, j.EncryptMode, j.EncryptKeyEnc, j.EncryptSalt,
-		j.ScheduleMinutes, boolToInt(j.AutoOnChange), boolToInt(j.Enabled),
+		j.ScheduleMinutes, boolToInt(j.AutoOnChange), j.ExcludePatterns, boolToInt(j.Enabled),
 		j.LastRunAt, j.LastStatus, j.LastError, j.LastSummary, j.CreatedAt, j.UpdatedAt,
 	)
 	return err
@@ -164,12 +165,12 @@ func (r *SQLiteRepo) UpdateSyncJob(ctx context.Context, j SyncJob) error {
 		name = ?, local_folder_id = ?, target_type = ?, target_mount_id = ?, target_path = ?,
 		direction = ?, delete_mirror = ?, conflict_policy = ?, encrypt_mode = ?,
 		encrypt_key_enc = ?, encrypt_salt = ?, schedule_minutes = ?, auto_on_change = ?,
-		enabled = ?, updated_at = ?
+		exclude_patterns = ?, enabled = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`,
 		j.Name, j.LocalFolderID, j.TargetType, j.TargetMountID, j.TargetPath,
 		j.Direction, boolToInt(j.DeleteMirror), j.ConflictPolicy, j.EncryptMode,
 		j.EncryptKeyEnc, j.EncryptSalt, j.ScheduleMinutes, boolToInt(j.AutoOnChange),
-		boolToInt(j.Enabled), j.UpdatedAt, j.ID, j.UserID,
+		j.ExcludePatterns, boolToInt(j.Enabled), j.UpdatedAt, j.ID, j.UserID,
 	)
 	if err != nil {
 		return err

@@ -52,6 +52,8 @@ interface RemoteBrowserViewProps {
   protocol: RemoteProtocol;
   mount: RemoteMountSummary;
   prefs: UserPreferences;
+  initialPath?: string;
+  onPathChange?: (nextPath: string) => void;
   onNotify: (type: 'ok' | 'err', text: string) => void;
   onApiError: (err: unknown, fallback: string) => void;
 }
@@ -268,13 +270,22 @@ export function RemoteBrowserView({
   protocol,
   mount,
   prefs,
+  initialPath = '',
+  onPathChange,
   onNotify,
   onApiError,
 }: RemoteBrowserViewProps) {
   const proto = PROTOCOLS[protocol];
   const ProtoIcon = proto.Icon;
 
-  const [curPath, setCurPath] = useState('');
+  const [curPath, setCurPath] = useState(initialPath);
+  const navigateTo = useCallback(
+    (nextPath: string) => {
+      setCurPath(nextPath);
+      onPathChange?.(nextPath);
+    },
+    [onPathChange],
+  );
   const [entries, setEntries] = useState<RemoteEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
@@ -308,11 +319,17 @@ export function RemoteBrowserView({
   const [editorSaving, setEditorSaving] = useState(false);
 
   useEffect(() => {
-    setCurPath('');
+    setCurPath(initialPath);
     setFilter('');
     setPreviewEntry(null);
     setEditorState({ open: false, path: null, name: '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [protocol, mount.id]);
+
+  // Synchronise le chemin interne quand l'URL change (Précédent / Suivant du navigateur)
+  useEffect(() => {
+    setCurPath((prev) => (prev === initialPath ? prev : initialPath));
+  }, [initialPath]);
 
   const load = useCallback(
     async (targetPath: string) => {
@@ -635,7 +652,7 @@ export function RemoteBrowserView({
         >
           <button
             type="button"
-            onClick={() => setCurPath('')}
+            onClick={() => navigateTo('')}
             className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 transition ${
               breadcrumbs.length === 0
                 ? 'bg-slate-800/80 font-semibold text-white'
@@ -657,7 +674,7 @@ export function RemoteBrowserView({
                 <ChevronRight className="h-3.5 w-3.5 text-slate-600" />
                 <button
                   type="button"
-                  onClick={() => setCurPath(b.path)}
+                  onClick={() => navigateTo(b.path)}
                   title={b.name}
                   className={`max-w-[200px] truncate rounded-lg px-2 py-1 transition ${
                     isLast
@@ -727,7 +744,7 @@ export function RemoteBrowserView({
               >
                 <button
                   type="button"
-                  onClick={() => setCurPath(folder.path)}
+                  onClick={() => navigateTo(folder.path)}
                   className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
                   <div
@@ -890,7 +907,7 @@ export function RemoteBrowserView({
               )}
               <button
                 type="button"
-                onClick={() => setCurPath(folder.path)}
+                onClick={() => navigateTo(folder.path)}
                 className="flex aspect-4/3 w-full items-center justify-center bg-slate-950/45"
               >
                 <div
@@ -902,7 +919,7 @@ export function RemoteBrowserView({
               </button>
               <button
                 type="button"
-                onClick={() => setCurPath(folder.path)}
+                onClick={() => navigateTo(folder.path)}
                 className="px-3 py-2.5 text-left"
               >
                 <div className="truncate text-xs font-medium text-slate-100" title={folder.name}>

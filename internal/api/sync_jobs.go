@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 type syncManager struct {
 	mu       sync.Mutex
 	running  map[string]bool
+	cancels  map[string]context.CancelFunc
 	progress map[string]syncengine.ProgressSnapshot
 	debounce map[string]*time.Timer
 }
@@ -26,6 +28,7 @@ type syncManager struct {
 func newSyncManager() *syncManager {
 	return &syncManager{
 		running:  make(map[string]bool),
+		cancels:  make(map[string]context.CancelFunc),
 		progress: make(map[string]syncengine.ProgressSnapshot),
 		debounce: make(map[string]*time.Timer),
 	}
@@ -59,13 +62,28 @@ func (m *syncManager) isRunning(jobID string) bool {
 	return m.running[jobID]
 }
 
-func (m *syncManager) tryStart(jobID string) bool {
+func (m *syncManager) tryStart(jobID string, cancel context.CancelFunc) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.running[jobID] {
 		return false
 	}
 	m.running[jobID] = true
+	if cancel != nil {
+		m.cancels[jobID] = cancel
+	}
+	return true
+}
+
+func (m *syncManager) cancelJob(jobID string) bool {
+	m.mu.Lock()
+	cancel := m.cancels[jobID]
+	running := m.running[jobID]
+	m.mu.Unlock()
+	if !running || cancel == nil {
+		return false
+	}
+	cancel()
 	return true
 }
 
@@ -73,6 +91,7 @@ func (m *syncManager) finish(jobID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.running, jobID)
+	delete(m.cancels, jobID)
 	delete(m.progress, jobID)
 }
 
@@ -196,10 +215,15 @@ func (s *Server) openSyncTarget(ctx context.Context, u db.User, job db.SyncJob) 
 }
 
 func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger string) {
-	if !s.syncMgr.tryStart(job.ID) {
+	runCtx, cancel := context.WithCancel(ctx)
+	if !s.syncMgr.tryStart(job.ID, cancel) {
+		cancel()
 		return
 	}
-	defer s.syncMgr.finish(job.ID)
+	defer func() {
+		cancel()
+		s.syncMgr.finish(job.ID)
+	}()
 
 	now := time.Now().Unix()
 	run := db.SyncRun{
@@ -209,23 +233,42 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 		Status:    "running",
 		StartedAt: now,
 	}
-	_ = s.repo.CreateSyncRun(ctx, run)
-	_ = s.repo.UpdateSyncJobStatus(ctx, job.ID, "running", "", job.LastSummary, &now)
+	_ = s.repo.CreateSyncRun(context.Background(), run)
+	_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, "running", "", job.LastSummary, &now)
 
 	fail := func(err error) {
 		fin := time.Now().Unix()
+		cancelled := errors.Is(err, context.Canceled)
 		msg := err.Error()
+		if cancelled {
+			msg = "Synchronisation annulée par l'utilisateur"
+		}
 		run.Status = "error"
 		run.ErrorMsg = msg
 		run.FinishedAt = &fin
-		_ = s.repo.FinishSyncRun(ctx, run)
-		_ = s.repo.UpdateSyncJobStatus(ctx, job.ID, "error", msg, job.LastSummary, &fin)
+		_ = s.repo.FinishSyncRun(context.Background(), run)
+		_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, "error", msg, job.LastSummary, &fin)
 		if s.log != nil {
-			s.log.Warn("synchronisation échouée", "jobId", job.ID, "name", job.Name, "error", msg)
+			s.log.Warn("synchronisation échouée", "jobId", job.ID, "name", job.Name, "cancelled", cancelled, "error", msg)
+		}
+		if !cancelled {
+			ncfg := s.loadNotifyConfig(context.Background())
+			if ncfg.Enabled && ncfg.AlertSyncError {
+				go func(jobName, errMsg string) {
+					nctx, ncancel := context.WithTimeout(context.Background(), 10*time.Second)
+					defer ncancel()
+					_ = s.sendAlert(
+						nctx,
+						ncfg,
+						fmt.Sprintf("FlexyCloud — Échec synchro « %s »", jobName),
+						fmt.Sprintf("La synchronisation « %s » (%s) a échoué : %s", jobName, trigger, errMsg),
+					)
+				}(job.Name, msg)
+			}
 		}
 	}
 
-	u, err := s.repo.GetUserByID(ctx, job.UserID)
+	u, err := s.repo.GetUserByID(runCtx, job.UserID)
 	if err != nil {
 		fail(errors.New("utilisateur propriétaire introuvable"))
 		return
@@ -249,14 +292,14 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 		}
 	}
 
-	target, _, err := s.openSyncTarget(ctx, u, job)
+	target, _, err := s.openSyncTarget(runCtx, u, job)
 	if err != nil {
 		fail(err)
 		return
 	}
 	defer target.Close()
 
-	summary, err := syncengine.RunWithProgress(ctx, s.repo, s.store, job, target, encKey, s.cfg.MaxUploadBytes, func(p syncengine.ProgressSnapshot) {
+	summary, err := syncengine.RunWithProgress(runCtx, s.repo, s.store, job, target, encKey, s.cfg.MaxUploadBytes, func(p syncengine.ProgressSnapshot) {
 		s.syncMgr.setProgress(job.ID, p)
 	})
 	if err != nil {
@@ -273,8 +316,8 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 	run.Skipped = summary.Skipped
 	run.BytesTransferred = summary.BytesTransferred
 	run.FinishedAt = &fin
-	_ = s.repo.FinishSyncRun(ctx, run)
-	_ = s.repo.UpdateSyncJobStatus(ctx, job.ID, "ok", "", summary.JSON(), &fin)
+	_ = s.repo.FinishSyncRun(context.Background(), run)
+	_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, "ok", "", summary.JSON(), &fin)
 }
 
 // --- Handlers HTTP REST ---
@@ -348,6 +391,7 @@ type syncJobInput struct {
 	EncryptPassword string  `json:"encryptPassword"`
 	ScheduleMinutes int     `json:"scheduleMinutes"`
 	AutoOnChange    bool    `json:"autoOnChange"`
+	ExcludePatterns *string `json:"excludePatterns"`
 	Enabled         *bool   `json:"enabled"`
 }
 
@@ -461,6 +505,13 @@ func (s *Server) handleCreateSyncJob(w http.ResponseWriter, r *http.Request) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
+	excludePatterns := ""
+	if req.ExcludePatterns != nil {
+		excludePatterns = strings.TrimSpace(*req.ExcludePatterns)
+		if len(excludePatterns) > 2000 {
+			excludePatterns = excludePatterns[:2000]
+		}
+	}
 	job := db.SyncJob{
 		ID:              jobID,
 		UserID:          u.ID,
@@ -478,6 +529,7 @@ func (s *Server) handleCreateSyncJob(w http.ResponseWriter, r *http.Request) {
 		HasEncryptKey:   keyEnc != "",
 		ScheduleMinutes: max(0, req.ScheduleMinutes),
 		AutoOnChange:    req.AutoOnChange,
+		ExcludePatterns: excludePatterns,
 		Enabled:         enabled,
 	}
 	if err := s.repo.CreateSyncJob(ctx, job); err != nil {
@@ -526,6 +578,13 @@ func (s *Server) handleUpdateSyncJob(w http.ResponseWriter, r *http.Request) {
 	cur.DeleteMirror = req.DeleteMirror
 	cur.ScheduleMinutes = max(0, req.ScheduleMinutes)
 	cur.AutoOnChange = req.AutoOnChange
+	if req.ExcludePatterns != nil {
+		ep := strings.TrimSpace(*req.ExcludePatterns)
+		if len(ep) > 2000 {
+			ep = ep[:2000]
+		}
+		cur.ExcludePatterns = ep
+	}
 	if req.Enabled != nil {
 		cur.Enabled = *req.Enabled
 	}
@@ -604,6 +663,22 @@ func (s *Server) handleRunSyncJob(w http.ResponseWriter, r *http.Request) {
 	}
 	go s.executeSyncJob(context.Background(), job, "manual")
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true, "jobId": job.ID})
+}
+
+func (s *Server) handleCancelSyncJob(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	ctx := r.Context()
+	id := r.PathValue("id")
+	job, err := s.repo.GetSyncJob(ctx, id)
+	if err != nil || job.UserID != u.ID {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "synchronisation introuvable"})
+		return
+	}
+	if !s.syncMgr.cancelJob(job.ID) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "aucune synchronisation en cours pour cette tâche"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"cancelled": true, "jobId": job.ID})
 }
 
 func (s *Server) handleListSyncJobRuns(w http.ResponseWriter, r *http.Request) {

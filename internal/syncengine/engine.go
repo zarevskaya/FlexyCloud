@@ -141,10 +141,19 @@ func RunWithProgress(ctx context.Context, repo db.Repository, store storage.Stor
 	}
 	emit("scanning", true)
 
+	excludePatterns := parseExcludePatterns(job.ExcludePatterns)
+
 	// 1. Scan local récursif sous job.LocalFolderID
 	localMap, err := scanLocalTree(ctx, repo, job.UserID, job.LocalFolderID)
 	if err != nil {
 		return summary, fmt.Errorf("scan dossier local : %w", err)
+	}
+	if len(excludePatterns) > 0 {
+		for k := range localMap {
+			if isExcluded(k, excludePatterns) {
+				delete(localMap, k)
+			}
+		}
 	}
 
 	// 2. Scan distant récursif sous job.TargetPath
@@ -156,6 +165,9 @@ func RunWithProgress(ctx context.Context, repo db.Repository, store storage.Stor
 	for _, re := range rawRemote {
 		plainRel, ok, err := DecodeRemotePath(job.EncryptMode, encKey, re.RelPath)
 		if err != nil || !ok {
+			continue
+		}
+		if len(excludePatterns) > 0 && isExcluded(plainRel, excludePatterns) {
 			continue
 		}
 		remoteMap[plainRel] = remoteItem{
@@ -673,6 +685,46 @@ func scanLocalTree(ctx context.Context, repo db.Repository, userID string, rootF
 		return nil, err
 	}
 	return out, nil
+}
+
+func parseExcludePatterns(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ',' || r == ';'
+	})
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		p := strings.TrimSpace(strings.ReplaceAll(f, "\\", "/"))
+		p = strings.Trim(p, "/")
+		if p != "" && !strings.HasPrefix(p, "#") {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func isExcluded(relPath string, patterns []string) bool {
+	if len(patterns) == 0 {
+		return false
+	}
+	clean := strings.Trim(strings.ReplaceAll(relPath, "\\", "/"), "/")
+	segs := strings.Split(clean, "/")
+	for _, pat := range patterns {
+		if strings.Contains(pat, "/") {
+			if ok, _ := path.Match(pat, clean); ok {
+				return true
+			}
+		} else {
+			for _, seg := range segs {
+				if ok, _ := path.Match(pat, seg); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (s RunSummary) JSON() string {

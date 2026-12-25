@@ -578,6 +578,7 @@ export const api = {
     url?: string;
     token?: string;
     alertAntivirus?: boolean;
+    alertSyncError?: boolean;
   }): Promise<NotifyConfigView> {
     return request<NotifyConfigView>('/api/v1/admin/notifications', {
       method: 'PATCH',
@@ -1270,6 +1271,13 @@ export const api = {
   runSyncJob(id: string): Promise<{ started: boolean; jobId: string }> {
     return request<{ started: boolean; jobId: string }>(
       `/api/v1/sync-jobs/${encodeURIComponent(id)}/run`,
+      { method: 'POST' },
+    );
+  },
+
+  cancelSyncJob(id: string): Promise<{ cancelled: boolean; jobId: string }> {
+    return request<{ cancelled: boolean; jobId: string }>(
+      `/api/v1/sync-jobs/${encodeURIComponent(id)}/cancel`,
       { method: 'POST' },
     );
   },
