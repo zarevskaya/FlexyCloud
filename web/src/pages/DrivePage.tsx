@@ -154,6 +154,74 @@ type SortKey = 'name' | 'size' | 'date';
 type ViewMode = 'list' | 'grid';
 type TabMode = DriveTabMode;
 
+interface NavLocation {
+  tab: TabMode;
+  folderId: string | null;
+  mountId: string | null;
+}
+
+const VALID_TABS = new Set<TabMode>([
+  'dashboard',
+  'files',
+  'favorites',
+  'shares',
+  'sync',
+  'trash',
+  'settings',
+  's3',
+  'sftp',
+  'webdav',
+]);
+
+function parseNavHash(fallbackTab: TabMode): NavLocation {
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!raw) {
+    return { tab: fallbackTab, folderId: null, mountId: null };
+  }
+  const [seg0, ...rest] = raw.split('/');
+  const candidate = seg0 as TabMode;
+  if (!VALID_TABS.has(candidate)) {
+    return { tab: fallbackTab, folderId: null, mountId: null };
+  }
+  let decodedRest: string | null = null;
+  if (rest.length > 0) {
+    try {
+      decodedRest = decodeURIComponent(rest.join('/')) || null;
+    } catch {
+      decodedRest = rest.join('/') || null;
+    }
+  }
+  if (candidate === 'files') {
+    return { tab: 'files', folderId: decodedRest, mountId: null };
+  }
+  if (candidate === 's3' || candidate === 'sftp' || candidate === 'webdav') {
+    return { tab: candidate, folderId: null, mountId: decodedRest };
+  }
+  return { tab: candidate, folderId: null, mountId: null };
+}
+
+function buildNavHash(
+  tab: TabMode,
+  folderId: string | null,
+  activeMountId: string | null,
+  activeSftpId: string | null,
+  activeWebdavId: string | null,
+): string {
+  if (tab === 'files' && folderId) {
+    return `#/files/${encodeURIComponent(folderId)}`;
+  }
+  if (tab === 's3' && activeMountId) {
+    return `#/s3/${encodeURIComponent(activeMountId)}`;
+  }
+  if (tab === 'sftp' && activeSftpId) {
+    return `#/sftp/${encodeURIComponent(activeSftpId)}`;
+  }
+  if (tab === 'webdav' && activeWebdavId) {
+    return `#/webdav/${encodeURIComponent(activeWebdavId)}`;
+  }
+  return `#/${tab}`;
+}
+
 const INTERNAL_DRAG_MIME = 'application/x-cloud-item';
 const FILE_PAGE_STEP = 120;
 
@@ -192,9 +260,14 @@ export function DrivePage({
   onLogout,
   onSessionExpired,
 }: DrivePageProps) {
-  const [tab, setTab] = useState<TabMode>(prefs.startTab || 'files');
+  const initialNav = useMemo(
+    () => parseNavHash(prefs.startTab || 'files'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [tab, setTab] = useState<TabMode>(initialNav.tab);
   const [viewMode, setViewMode] = useState<ViewMode>(() => prefs.defaultView || readInitialViewMode());
-  const [folderId, setFolderId] = useState<string | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(initialNav.folderId);
   const [breadcrumbs, setBreadcrumbs] = useState<Folder[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [files, setFiles] = useState<FileRecord[]>([]);
@@ -213,11 +286,60 @@ export function DrivePage({
 
   // Montages externes (S3 + SFTP + WebDAV)
   const [s3Mounts, setS3Mounts] = useState<S3MountSummary[]>([]);
-  const [activeMountId, setActiveMountId] = useState<string | null>(null);
+  const [activeMountId, setActiveMountId] = useState<string | null>(
+    initialNav.tab === 's3' ? initialNav.mountId : null,
+  );
   const [sftpMounts, setSftpMounts] = useState<SFTPMountSummary[]>([]);
-  const [activeSftpId, setActiveSftpId] = useState<string | null>(null);
+  const [activeSftpId, setActiveSftpId] = useState<string | null>(
+    initialNav.tab === 'sftp' ? initialNav.mountId : null,
+  );
   const [webdavMounts, setWebdavMounts] = useState<WebDAVMountSummary[]>([]);
-  const [activeWebdavId, setActiveWebdavId] = useState<string | null>(null);
+  const [activeWebdavId, setActiveWebdavId] = useState<string | null>(
+    initialNav.tab === 'webdav' ? initialNav.mountId : null,
+  );
+
+  // Synchronisation de l'historique navigateur (Précédent / Suivant + F5)
+  const applyingPopstateRef = useRef(false);
+  const initializedHistoryRef = useRef(false);
+
+  useEffect(() => {
+    const nextHash = buildNavHash(tab, folderId, activeMountId, activeSftpId, activeWebdavId);
+    if (!initializedHistoryRef.current) {
+      initializedHistoryRef.current = true;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+      return;
+    }
+    if (applyingPopstateRef.current) {
+      applyingPopstateRef.current = false;
+      return;
+    }
+    if (window.location.hash === nextHash) {
+      return;
+    }
+    // Si un montage vient d'être auto-sélectionné depuis `#/s3` sans ID, remplace l'entrée au lieu d'empiler
+    const currentHash = window.location.hash;
+    if (currentHash === `#/${tab}` && nextHash.startsWith(`#/${tab}/`) && (tab === 's3' || tab === 'sftp' || tab === 'webdav')) {
+      window.history.replaceState(null, '', nextHash);
+      return;
+    }
+    window.history.pushState(null, '', nextHash);
+  }, [tab, folderId, activeMountId, activeSftpId, activeWebdavId]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const nav = parseNavHash(prefs.startTab || 'files');
+      applyingPopstateRef.current = true;
+      setTab(nav.tab);
+      setFolderId(nav.tab === 'files' ? nav.folderId : null);
+      if (nav.tab === 's3' && nav.mountId) setActiveMountId(nav.mountId);
+      if (nav.tab === 'sftp' && nav.mountId) setActiveSftpId(nav.mountId);
+      if (nav.tab === 'webdav' && nav.mountId) setActiveWebdavId(nav.mountId);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [prefs.startTab]);
 
   // Sélection multiple
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
