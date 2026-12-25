@@ -68,7 +68,7 @@ const ADMIN_NAV: readonly NavItem[] = [
   { id: 'branding', label: 'Identité & Connexion', icon: Sparkles, adminOnly: true },
   { id: 'accounts', label: 'Comptes & Limites', icon: Users, adminOnly: true },
   { id: 'storage', label: 'Stockages externes', icon: HardDrive, adminOnly: true },
-  { id: 'server-security', label: 'Antivirus & Alertes', icon: ShieldAlert, adminOnly: true },
+  { id: 'server-security', label: 'SSO, Antivirus & Alertes', icon: ShieldAlert, adminOnly: true },
   { id: 'backup', label: 'Sauvegarde & Export', icon: Archive, adminOnly: true },
 ];
 
