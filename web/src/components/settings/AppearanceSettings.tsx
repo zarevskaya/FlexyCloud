@@ -243,6 +243,7 @@ export function AppearanceSettings({
       bgDim: DEFAULT_PREFS.bgDim,
       progress: DEFAULT_PREFS.progress,
       uiGlow: DEFAULT_PREFS.uiGlow,
+      antiCoilWhine: DEFAULT_PREFS.antiCoilWhine,
     };
     setMotionMode('auto');
     setMotionModeState('auto');
@@ -798,6 +799,20 @@ export function AppearanceSettings({
                 <i className="cloud-progress-fill" style={{ width: `${simPct}%` }} />
               </div>
             </div>
+          </div>
+
+          <div className="border-t border-slate-800/70 pt-5">
+            <SettingsRow
+              title="Mode anti coil whine"
+              description="Désactive les animations d'arrière-plan, le flou d'arrière-plan (backdrop-filter) et les effets lumineux continus pour limiter la charge GPU."
+              control={
+                <SettingsSwitch
+                  ariaLabel="Mode anti coil whine"
+                  checked={prefs.antiCoilWhine === true}
+                  onChange={(checked) => updatePref({ antiCoilWhine: checked })}
+                />
+              }
+            />
           </div>
         </div>
       </SettingsCard>

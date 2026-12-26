@@ -211,7 +211,7 @@ export function AccountsSettings({
       {/* Modale Création utilisateur */}
       {showCreateUser && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCreateUser(false);
           }}
@@ -287,7 +287,7 @@ export function AccountsSettings({
       {/* Modale Édition utilisateur */}
       {editUser && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditUser(null);
           }}

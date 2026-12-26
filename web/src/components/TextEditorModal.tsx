@@ -447,7 +447,7 @@ export function TextEditorModal({ file, folderId, onSaved, onClose }: TextEditor
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-2 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}

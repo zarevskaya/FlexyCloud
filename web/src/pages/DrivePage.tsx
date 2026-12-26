@@ -67,7 +67,7 @@ import {
   tagColorStyle,
 } from '../components/FileVersionsAndTagsModal';
 import { formatBytes, formatDate, formatSpeed } from '../utils/format';
-import { FOLDER_COLOR_OPTIONS, getFolderIconStyle } from '../utils/theme';
+import { FOLDER_COLOR_OPTIONS, getFolderIconStyle, resolveEffectiveTheme } from '../utils/theme';
 import {
   collectDroppedEntries,
   collectInputFolderEntries,
@@ -1429,7 +1429,7 @@ export function DrivePage({
 
       {/* Overlay glisser-déposer externe */}
       {draggingExternal && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
           <div className="cloud-panel flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-sky-400 px-12 py-10 text-center">
             <Upload className="h-10 w-10 text-sky-400" />
             <p className="text-base font-medium text-white">
@@ -1485,6 +1485,16 @@ export function DrivePage({
           setTab('files');
           setSearch('');
           setFolderId(null);
+        }}
+        isLightTheme={resolveEffectiveTheme(prefs.theme) === 'light'}
+        onToggleTheme={() => {
+          const nextTheme: UserPreferences['theme'] =
+            resolveEffectiveTheme(prefs.theme) === 'light' ? 'dark' : 'light';
+          onPrefsChange({ ...prefs, theme: nextTheme });
+          void api
+            .updatePreferences({ theme: nextTheme })
+            .then(onPrefsChange)
+            .catch(() => {});
         }}
         onLogout={onLogout}
       />
@@ -3201,7 +3211,7 @@ export function DrivePage({
       {/* Modale Nouveau dossier */}
       {showNewFolder && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowNewFolder(false);
           }}
@@ -3246,7 +3256,7 @@ export function DrivePage({
                     onClick={() => setNewFolderColor(c.id)}
                     className={`h-6 w-6 rounded-full transition ${
                       newFolderColor === c.id
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900'
+                        ? 'ring-2 ring-slate-100 ring-offset-2 ring-offset-slate-900'
                         : 'opacity-80 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c.stroke }}
@@ -3277,7 +3287,7 @@ export function DrivePage({
       {/* Modale Renommer / Modifier */}
       {renameTarget && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setRenameTarget(null);
           }}
@@ -3322,7 +3332,7 @@ export function DrivePage({
                       onClick={() => setRenameColor(c.id)}
                       className={`h-6 w-6 rounded-full transition ${
                         renameColor === c.id
-                          ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900'
+                          ? 'ring-2 ring-slate-100 ring-offset-2 ring-offset-slate-900'
                           : 'opacity-80 hover:opacity-100'
                       }`}
                       style={{ backgroundColor: c.stroke }}
@@ -3425,7 +3435,7 @@ export function DrivePage({
       {/* Modale Confirmation définitive */}
       {confirmAction && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setConfirmAction(null);
           }}

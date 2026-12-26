@@ -84,7 +84,7 @@ export function FileVersionsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -255,7 +255,7 @@ export function FileTagsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -349,10 +349,10 @@ export function FileTagsModal({
                   title={c.label}
                   onClick={() => setNewColor(c.id)}
                   className={`flex h-6 w-6 items-center justify-center rounded-full ${c.dot} transition ${
-                    newColor === c.id ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900' : 'opacity-70 hover:opacity-100'
+                    newColor === c.id ? 'ring-2 ring-slate-100 ring-offset-2 ring-offset-slate-900' : 'opacity-70 hover:opacity-100'
                   }`}
                 >
-                  {newColor === c.id && <Check className="h-3 w-3 text-slate-950" />}
+                  {newColor === c.id && <Check className="h-3 w-3 text-neutral-950" />}
                 </button>
               ))}
             </div>

@@ -8,7 +8,8 @@ import {
   UserPreferences,
 } from '../api/client';
 
-const PREFS_CACHE_KEY = 'cloud_prefs_v1';
+const PREFS_CACHE_KEY = 'flexycloud.ui';
+const LEGACY_PREFS_CACHE_KEY = 'cloud_prefs_v1';
 const MOTION_CACHE_KEY = 'cloud_motion_v1';
 
 export type MotionMode = 'auto' | 'always';
@@ -51,6 +52,7 @@ export const DEFAULT_PREFS: UserPreferences = {
   bgDim: 40,
   progress: 'shimmer',
   uiGlow: true,
+  antiCoilWhine: false,
   hasWallpaper: false,
   dashboard: DEFAULT_DASHBOARD_PREFS,
 };
@@ -187,10 +189,15 @@ export function setMotionMode(mode: MotionMode): void {
 
 export function loadCachedPreferences(): UserPreferences {
   try {
-    const raw = window.localStorage.getItem(PREFS_CACHE_KEY);
+    let raw = window.localStorage.getItem(PREFS_CACHE_KEY);
+    let migratedFromLegacy = false;
+    if (!raw) {
+      raw = window.localStorage.getItem(LEGACY_PREFS_CACHE_KEY);
+      migratedFromLegacy = Boolean(raw);
+    }
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<UserPreferences>;
-    return {
+    const merged: UserPreferences = {
       ...DEFAULT_PREFS,
       ...parsed,
       dashboard: {
@@ -198,6 +205,15 @@ export function loadCachedPreferences(): UserPreferences {
         ...(parsed.dashboard ?? {}),
       },
     };
+    if (migratedFromLegacy) {
+      try {
+        window.localStorage.setItem(PREFS_CACHE_KEY, JSON.stringify(merged));
+        window.localStorage.removeItem(LEGACY_PREFS_CACHE_KEY);
+      } catch {
+        // ignore quota errors
+      }
+    }
+    return merged;
   } catch {
     return DEFAULT_PREFS;
   }
@@ -225,16 +241,35 @@ export function applyPreferencesToDOM(prefs: UserPreferences): void {
   const root = document.documentElement;
   const eff = resolveEffectiveTheme(prefs.theme);
   root.setAttribute('data-theme', eff);
+  root.setAttribute('data-mode', eff === 'light' ? 'light' : 'dark');
   root.setAttribute('data-bg', prefs.ambiance || 'graphite');
   root.setAttribute('data-accent', prefs.accent);
   root.setAttribute('data-surface', prefs.surfaceTint || 'default');
   root.setAttribute('data-density', prefs.density);
   root.setAttribute('data-progress', prefs.progress || 'shimmer');
   root.setAttribute('data-ui-glow', prefs.uiGlow === false ? 'off' : 'on');
+  root.setAttribute('data-anti-coil-whine', prefs.antiCoilWhine ? 'on' : 'off');
   root.setAttribute('data-motion', getMotionMode());
   root.setAttribute('data-has-bg', prefs.background !== 'none' || prefs.animation !== 'none' ? '1' : '0');
   root.classList.toggle('dark', eff !== 'light');
   root.style.setProperty('--cloud-card-opacity', String(Math.max(40, Math.min(100, prefs.cardOpacity)) / 100));
+
+  const themeColor =
+    eff === 'light'
+      ? '#f1f5f9'
+      : eff === 'midnight'
+        ? '#03050a'
+        : (AMBIANCE_OPTIONS.find((a) => a.id === prefs.ambiance)?.bg ?? '#020617');
+  const colorScheme = eff === 'light' ? 'light' : 'dark';
+
+  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', themeColor);
+  }
+  const metaScheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  if (metaScheme) {
+    metaScheme.setAttribute('content', colorScheme);
+  }
 }
 
 export function applyBrandingToDocument(branding: Branding): void {

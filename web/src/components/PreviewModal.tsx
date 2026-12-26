@@ -189,7 +189,7 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 flex select-none flex-col bg-slate-950/95 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex select-none flex-col bg-black/90 backdrop-blur-md"
       onDragStart={(e) => e.preventDefault()}
       onDragOver={(e) => {
         e.preventDefault();

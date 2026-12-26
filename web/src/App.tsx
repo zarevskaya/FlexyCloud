@@ -132,7 +132,7 @@ export default function App() {
   if (shareToken) {
     return (
       <Suspense fallback={<FullScreenLoader />}>
-        <SharePage token={shareToken} />
+        <SharePage token={shareToken} branding={branding} />
       </Suspense>
     );
   }
@@ -185,6 +185,7 @@ export default function App() {
         bgBlur={prefs.bgBlur}
         bgDim={prefs.bgDim}
         wallpaperUrl={prefs.hasWallpaper ? `/api/v1/account/wallpaper?v=${wallpaperVersion}` : null}
+        antiCoilWhine={prefs.antiCoilWhine}
       />
       <Suspense fallback={<FullScreenLoader />}>
         <DrivePage

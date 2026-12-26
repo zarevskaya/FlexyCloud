@@ -313,7 +313,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
       }}
@@ -354,7 +354,7 @@ export function ConfirmDialog({
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition disabled:opacity-50 ${
               tone === 'danger'
                 ? 'bg-rose-500 text-white hover:bg-rose-400'
-                : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                : 'bg-amber-500 text-neutral-950 hover:bg-amber-400'
             }`}
           >
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

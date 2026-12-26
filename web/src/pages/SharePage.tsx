@@ -9,14 +9,15 @@ import {
   Lock,
   X,
 } from 'lucide-react';
-import { api, ApiError, getPreviewKind, PublicShareFile, PublicShareInfo } from '../api/client';
+import { api, ApiError, Branding, getPreviewKind, PublicShareFile, PublicShareInfo } from '../api/client';
 import { formatBytes, formatDate } from '../utils/format';
 
 interface SharePageProps {
   token: string;
+  branding?: Branding;
 }
 
-export function SharePage({ token }: SharePageProps) {
+export function SharePage({ token, branding }: SharePageProps) {
   const [info, setInfo] = useState<PublicShareInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,7 +99,9 @@ export function SharePage({ token }: SharePageProps) {
             <Cloud className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-semibold text-white">Partage FlexyCloud</div>
+            <div className="text-sm font-semibold text-white">
+              Partage {branding?.appName || 'FlexyCloud'}
+            </div>
             <div className="text-xs text-slate-400">Lien sécurisé en lecture seule</div>
           </div>
         </div>
@@ -290,7 +293,7 @@ export function SharePage({ token }: SharePageProps) {
       {/* Lightbox aperçu public */}
       {previewItem && (
         <div
-          className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPreviewItem(null);
           }}

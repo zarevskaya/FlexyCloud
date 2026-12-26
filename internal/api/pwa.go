@@ -27,6 +27,10 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		themeColor = "#190710"
 	case "cyan":
 		themeColor = "#04131a"
+	case "indigo":
+		themeColor = "#6366f1"
+	case "slate":
+		themeColor = "#64748b"
 	}
 
 	manifest := map[string]any{

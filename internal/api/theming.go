@@ -98,6 +98,7 @@ type UserPreferences struct {
 	BgDim              int                  `json:"bgDim"`
 	Progress           string               `json:"progress"`
 	UiGlow             bool                 `json:"uiGlow"`
+	AntiCoilWhine      bool                 `json:"antiCoilWhine"`
 	HasWallpaper       bool                 `json:"hasWallpaper"`
 	Dashboard          DashboardPreferences `json:"dashboard"`
 }
@@ -124,6 +125,7 @@ func defaultPreferences() UserPreferences {
 		BgDim:              40,
 		Progress:           "shimmer",
 		UiGlow:             true,
+		AntiCoilWhine:      false,
 		Dashboard:          defaultDashboardPreferences(),
 	}
 }
@@ -284,9 +286,10 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 		CardOpacity *int    `json:"cardOpacity"`
 		BgBlur      *int    `json:"bgBlur"`
 		BgDim       *int    `json:"bgDim"`
-		Progress    *string `json:"progress"`
-		UiGlow      *bool   `json:"uiGlow"`
-		Dashboard   *struct {
+		Progress      *string `json:"progress"`
+		UiGlow        *bool   `json:"uiGlow"`
+		AntiCoilWhine *bool   `json:"antiCoilWhine"`
+		Dashboard     *struct {
 			QuickActions        *bool `json:"quickActions"`
 			KPIFiles            *bool `json:"kpiFiles"`
 			KPIFavorites        *bool `json:"kpiFavorites"`
@@ -366,6 +369,9 @@ func (s *Server) handleUpdatePreferences(w http.ResponseWriter, r *http.Request)
 	}
 	if body.UiGlow != nil {
 		cur.UiGlow = *body.UiGlow
+	}
+	if body.AntiCoilWhine != nil {
+		cur.AntiCoilWhine = *body.AntiCoilWhine
 	}
 	if body.Dashboard != nil {
 		d := body.Dashboard

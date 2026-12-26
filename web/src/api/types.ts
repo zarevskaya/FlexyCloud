@@ -219,6 +219,7 @@ export interface UserPreferences {
   bgDim: number;
   progress: ProgressFx;
   uiGlow: boolean;
+  antiCoilWhine: boolean;
   hasWallpaper: boolean;
   dashboard: DashboardPreferences;
 }

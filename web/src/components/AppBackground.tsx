@@ -8,6 +8,7 @@ interface AppBackgroundProps {
   bgDim?: number;
   wallpaperUrl?: string | null;
   contained?: boolean;
+  antiCoilWhine?: boolean;
 }
 
 const STARS = [
@@ -384,8 +385,12 @@ export function AppBackground({
   bgDim = 40,
   wallpaperUrl,
   contained = false,
+  antiCoilWhine = false,
 }: AppBackgroundProps) {
-  if (background === 'none' && animation === 'none') return null;
+  const effectiveAnimation: AnimationPreset = antiCoilWhine ? 'none' : animation;
+  const effectiveBlur = antiCoilWhine ? 0 : bgBlur;
+
+  if (background === 'none' && effectiveAnimation === 'none') return null;
 
   return (
     <div
@@ -397,11 +402,11 @@ export function AppBackground({
     >
       <BackgroundLayer
         background={background}
-        bgBlur={bgBlur}
+        bgBlur={effectiveBlur}
         bgDim={bgDim}
         wallpaperUrl={wallpaperUrl}
       />
-      <AnimationLayer animation={animation} />
+      <AnimationLayer animation={effectiveAnimation} />
     </div>
   );
 }

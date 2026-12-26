@@ -7,11 +7,13 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Moon,
   RefreshCw,
   Server,
   Settings,
   Share2,
   Star,
+  Sun,
   Trash2,
 } from 'lucide-react';
 import {
@@ -58,6 +60,8 @@ interface DriveSidebarProps {
   onSelectSftp: (id: string) => void;
   onSelectWebdav: (id: string) => void;
   onGoHome: () => void;
+  isLightTheme: boolean;
+  onToggleTheme: () => void;
   onLogout: () => void;
 }
 
@@ -83,6 +87,8 @@ export function DriveSidebar({
   onSelectSftp,
   onSelectWebdav,
   onGoHome,
+  isLightTheme,
+  onToggleTheme,
   onLogout,
 }: DriveSidebarProps) {
   const quotaPct =
@@ -321,14 +327,25 @@ export function DriveSidebar({
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Se déconnecter"
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                title={isLightTheme ? 'Passer en mode sombre' : 'Passer en mode clair'}
+                aria-label={isLightTheme ? 'Passer en mode sombre' : 'Passer en mode clair'}
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              >
+                {isLightTheme ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                title="Se déconnecter"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <div className="pt-1 text-center font-mono text-[10px] text-slate-500/80">
             v{appVersion}
@@ -367,6 +384,16 @@ export function DriveSidebar({
               }`}
             >
               Fichiers
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab('photos')}
+              className={`rounded-lg p-1.5 text-xs ${
+                tab === 'photos' ? 'bg-slate-800 text-sky-300' : 'text-slate-400'
+              }`}
+              title="Photos"
+            >
+              <Images className="h-4 w-4" />
             </button>
             <button
               type="button"
@@ -430,14 +457,25 @@ export function DriveSidebar({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onLogout}
-            title="Se déconnecter"
-            className="rounded-xl border border-slate-800 bg-slate-950/40 p-2 text-slate-300"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={isLightTheme ? 'Passer en mode sombre' : 'Passer en mode clair'}
+              aria-label={isLightTheme ? 'Passer en mode sombre' : 'Passer en mode clair'}
+              className="rounded-xl border border-slate-800 bg-slate-950/40 p-2 text-slate-300"
+            >
+              {isLightTheme ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Se déconnecter"
+              className="rounded-xl border border-slate-800 bg-slate-950/40 p-2 text-slate-300"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {(s3Mounts.length > 0 || sftpMounts.length > 0 || webdavMounts.length > 0) && (
