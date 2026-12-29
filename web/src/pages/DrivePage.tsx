@@ -1388,7 +1388,7 @@ export function DrivePage({
 
   return (
     <div
-      className="relative flex min-h-screen flex-col lg:flex-row"
+      className="relative flex min-h-screen w-full flex-col overflow-x-clip lg:flex-row"
       onDragEnter={onWindowDragEnter}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -1501,7 +1501,7 @@ export function DrivePage({
 
       {/* ---------- ZONE PRINCIPALE ---------- */}
       <main
-        className={`mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-6 ${
+        className={`mx-auto flex w-full min-w-0 flex-1 flex-col gap-5 px-3 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6 ${
           tab === 'files' && (prefs.filesLayout === 'full' || prefs.filesLayout === 'split')
             ? 'max-w-none'
             : 'max-w-6xl'
@@ -1607,8 +1607,8 @@ export function DrivePage({
                 </div>
 
                 {/* Groupe recherche + tri + bascule Liste / Grille */}
-                <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
-                  <div className="relative min-w-[160px] flex-1 sm:w-52 sm:flex-none">
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:flex-none sm:justify-end">
+                  <div className="relative min-w-0 flex-1 basis-full sm:w-52 sm:flex-none sm:basis-auto">
                     <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                     <input
                       ref={searchInputRef}
@@ -3571,7 +3571,7 @@ export function DrivePage({
       {toast && (
         <div
           role="status"
-          className={`cloud-panel cloud-modal-in fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl ${
+          className={`cloud-panel cloud-modal-in fixed right-3 bottom-4 left-3 z-50 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl sm:right-5 sm:bottom-5 sm:left-auto sm:max-w-md ${
             toast.type === 'ok' ? 'border-emerald-500/35 text-emerald-300' : 'border-rose-500/35 text-rose-300'
           }`}
         >

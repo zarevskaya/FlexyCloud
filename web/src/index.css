@@ -597,10 +597,25 @@ select option:checked {
     --cloud-scroll-thumb-hover: color-mix(in srgb, var(--color-sky-500) 55%, rgba(71, 85, 105, 0.45));
   }
 
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: var(--color-slate-950);
     color: var(--color-slate-100);
+  }
+
+  .cloud-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .cloud-no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
   /* Barres de défilement fines, arrondies et assorties au thème + couleur d'accent */

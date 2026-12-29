@@ -166,7 +166,7 @@ export function SettingsView({
 
         <nav
           aria-label="Catégories des paramètres"
-          className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1.5"
+          className="cloud-no-scrollbar flex gap-1.5 overflow-x-auto pb-1"
         >
           {allNavItems.map((item) => {
             const Icon = item.icon;
