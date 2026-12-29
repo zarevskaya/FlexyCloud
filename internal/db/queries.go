@@ -333,6 +333,7 @@ type Repository interface {
 	ListSyncState(ctx context.Context, jobID string) ([]SyncStateEntry, error)
 	UpsertSyncState(ctx context.Context, e SyncStateEntry) error
 	DeleteSyncState(ctx context.Context, jobID, relPath string) error
+	ResetSyncState(ctx context.Context, jobID string) error
 	CreateSyncRun(ctx context.Context, run SyncRun) error
 	FinishSyncRun(ctx context.Context, run SyncRun) error
 	ListSyncRuns(ctx context.Context, jobID string, limit int) ([]SyncRun, error)

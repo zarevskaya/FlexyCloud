@@ -623,6 +623,28 @@ export interface DashboardResponse {
   recentAudit: AuditEntry[];
 }
 
+export interface SyncActionDetail {
+  action: 'upload' | 'download' | 'delete_local' | 'delete_remote' | 'conflict_keep_both' | 'error';
+  path: string;
+  size?: number;
+  error?: string;
+}
+
+export interface SyncDryRunResult {
+  items: SyncActionDetail[];
+  totalItems: number;
+  truncated: boolean;
+  uploaded: number;
+  downloaded: number;
+  deletedLocal: number;
+  deletedRemote: number;
+  conflicts: number;
+  skipped: number;
+  bytesToTransfer: number;
+  deleteGuardAlert: boolean;
+  deleteGuardReason?: string;
+}
+
 export interface SyncProgress {
   phase: 'scanning' | 'syncing';
   action: '' | 'upload' | 'download' | 'delete';
@@ -636,6 +658,7 @@ export interface SyncProgress {
   downloaded: number;
   deleted: number;
   skipped: number;
+  failed?: number;
   startedAt: number;
 }
 
@@ -655,11 +678,17 @@ export interface SyncJob {
   encryptMode: 'none' | 'content' | 'full';
   hasEncryptKey: boolean;
   scheduleMinutes: number;
+  scheduleTime?: string;
   autoOnChange: boolean;
   excludePatterns?: string;
+  bandwidthLimitKbps?: number;
+  concurrency?: number;
+  maxDeletePct?: number;
+  continueOnError?: boolean;
   enabled: boolean;
   lastRunAt: number | null;
-  lastStatus: '' | 'running' | 'ok' | 'error';
+  nextRunAt?: number | null;
+  lastStatus: '' | 'running' | 'ok' | 'partial' | 'guard_blocked' | 'error';
   lastError: string;
   lastSummary: string;
   running: boolean;
@@ -680,8 +709,13 @@ export interface SyncJobInput {
   encryptMode: 'none' | 'content' | 'full';
   encryptPassword?: string;
   scheduleMinutes: number;
+  scheduleTime?: string;
   autoOnChange: boolean;
   excludePatterns?: string;
+  bandwidthLimitKbps?: number;
+  concurrency?: number;
+  maxDeletePct?: number;
+  continueOnError?: boolean;
   enabled?: boolean;
 }
 
@@ -689,14 +723,16 @@ export interface SyncRun {
   id: string;
   jobId: string;
   trigger: 'manual' | 'schedule' | 'auto';
-  status: 'running' | 'ok' | 'error';
+  status: 'running' | 'ok' | 'partial' | 'guard_blocked' | 'error';
   uploaded: number;
   downloaded: number;
   deleted: number;
   conflicts: number;
   skipped: number;
+  failed?: number;
   bytesTransferred: number;
   errorMsg: string;
+  detailsJson?: string;
   startedAt: number;
   finishedAt: number | null;
 }

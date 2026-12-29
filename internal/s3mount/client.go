@@ -565,6 +565,79 @@ func (c *Client) List(ctx context.Context, relPrefix string) (ListResult, error)
 	return out, nil
 }
 
+// ListAll retourne récursivement tous les objets sous relPrefix en un minimum
+// de requêtes S3 ListObjectsV2 (sans delimiter), idéal pour la synchronisation.
+func (c *Client) ListAll(ctx context.Context, relPrefix string) ([]ObjectItem, error) {
+	rel := CleanPrefix(relPrefix)
+	fullPref := c.fullKey(rel)
+
+	var out []ObjectItem
+	var contToken string
+
+	for page := 0; page < 50; page++ {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		q := url.Values{
+			"list-type": {"2"},
+			"max-keys":  {"1000"},
+		}
+		if fullPref != "" {
+			q.Set("prefix", fullPref)
+		}
+		if contToken != "" {
+			q.Set("continuation-token", contToken)
+		}
+		req, err := c.newSignedRequest(ctx, http.MethodGet, "", q, nil, 0, sha256Hex(nil), nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.http.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		resp.Body.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if resp.StatusCode >= 300 {
+			return nil, parseS3Error(resp.StatusCode, body)
+		}
+		var parsed listBucketResult
+		if err := xml.Unmarshal(body, &parsed); err != nil {
+			return nil, fmt.Errorf("réponse XML S3 invalide: %w", err)
+		}
+		for _, obj := range parsed.Contents {
+			if obj.Key == fullPref || strings.HasSuffix(obj.Key, "/") {
+				continue
+			}
+			objRel := c.stripMountPrefix(obj.Key)
+			if objRel == "" {
+				continue
+			}
+			var mod int64
+			if t, err := time.Parse(time.RFC3339, obj.LastModified); err == nil {
+				mod = t.Unix()
+			} else if t, err := time.Parse(time.RFC3339Nano, obj.LastModified); err == nil {
+				mod = t.Unix()
+			}
+			out = append(out, ObjectItem{
+				Name:         path.Base(objRel),
+				Key:          objRel,
+				Size:         obj.Size,
+				LastModified: mod,
+				ETag:         strings.Trim(obj.ETag, `"`),
+			})
+		}
+		if !parsed.IsTruncated || parsed.NextContinuationToken == "" {
+			break
+		}
+		contToken = parsed.NextContinuationToken
+	}
+	return out, nil
+}
+
 func (c *Client) GetObject(ctx context.Context, relKey string, rangeHeader, ifNoneMatch string) (*http.Response, error) {
 	clean, err := CleanKey(relKey)
 	if err != nil {

@@ -8,30 +8,35 @@ import (
 )
 
 type SyncJob struct {
-	ID              string  `json:"id"`
-	UserID          string  `json:"userId"`
-	Name            string  `json:"name"`
-	LocalFolderID   *string `json:"localFolderId"`
-	TargetType      string  `json:"targetType"` // "s3" | "sftp" | "webdav"
-	TargetMountID   string  `json:"targetMountId"`
-	TargetPath      string  `json:"targetPath"`
-	Direction       string  `json:"direction"`      // "push" | "pull" | "bi"
-	DeleteMirror    bool    `json:"deleteMirror"`
-	ConflictPolicy  string  `json:"conflictPolicy"` // "keep_both" | "newest" | "local" | "remote"
-	EncryptMode     string  `json:"encryptMode"`    // "none" | "content" | "full"
-	EncryptKeyEnc   string  `json:"-"`
-	EncryptSalt     string  `json:"-"`
-	HasEncryptKey   bool    `json:"hasEncryptKey"`
-	ScheduleMinutes int     `json:"scheduleMinutes"`
-	AutoOnChange    bool    `json:"autoOnChange"`
-	ExcludePatterns string  `json:"excludePatterns"`
-	Enabled         bool    `json:"enabled"`
-	LastRunAt       *int64  `json:"lastRunAt"`
-	LastStatus      string  `json:"lastStatus"`
-	LastError       string  `json:"lastError"`
-	LastSummary     string  `json:"lastSummary"`
-	CreatedAt       int64   `json:"createdAt"`
-	UpdatedAt       int64   `json:"updatedAt"`
+	ID                 string  `json:"id"`
+	UserID             string  `json:"userId"`
+	Name               string  `json:"name"`
+	LocalFolderID      *string `json:"localFolderId"`
+	TargetType         string  `json:"targetType"` // "s3" | "sftp" | "webdav"
+	TargetMountID      string  `json:"targetMountId"`
+	TargetPath         string  `json:"targetPath"`
+	Direction          string  `json:"direction"`      // "push" | "pull" | "bi"
+	DeleteMirror       bool    `json:"deleteMirror"`
+	ConflictPolicy     string  `json:"conflictPolicy"` // "keep_both" | "newest" | "local" | "remote"
+	EncryptMode        string  `json:"encryptMode"`    // "none" | "content" | "full"
+	EncryptKeyEnc      string  `json:"-"`
+	EncryptSalt        string  `json:"-"`
+	HasEncryptKey      bool    `json:"hasEncryptKey"`
+	ScheduleMinutes    int     `json:"scheduleMinutes"`
+	ScheduleTime       string  `json:"scheduleTime"` // "HH:MM" optionnel pour quotidien
+	AutoOnChange       bool    `json:"autoOnChange"`
+	ExcludePatterns    string  `json:"excludePatterns"`
+	BandwidthLimitKbps int     `json:"bandwidthLimitKbps"` // 0 = illimité
+	Concurrency        int     `json:"concurrency"`        // 1..4 workers
+	MaxDeletePct       int     `json:"maxDeletePct"`       // 0 = désactivé, défaut 30
+	ContinueOnError    bool    `json:"continueOnError"`
+	Enabled            bool    `json:"enabled"`
+	LastRunAt          *int64  `json:"lastRunAt"`
+	LastStatus         string  `json:"lastStatus"`
+	LastError          string  `json:"lastError"`
+	LastSummary        string  `json:"lastSummary"`
+	CreatedAt          int64   `json:"createdAt"`
+	UpdatedAt          int64   `json:"updatedAt"`
 }
 
 type SyncStateEntry struct {
@@ -58,8 +63,10 @@ type SyncRun struct {
 	Deleted          int    `json:"deleted"`
 	Conflicts        int    `json:"conflicts"`
 	Skipped          int    `json:"skipped"`
+	Failed           int    `json:"failed"`
 	BytesTransferred int64  `json:"bytesTransferred"`
 	ErrorMsg         string `json:"errorMsg"`
+	DetailsJSON      string `json:"detailsJson,omitempty"`
 	StartedAt        int64  `json:"startedAt"`
 	FinishedAt       *int64 `json:"finishedAt"`
 }
@@ -68,11 +75,13 @@ func scanSyncJob(s interface{ Scan(dest ...any) error }) (SyncJob, error) {
 	var j SyncJob
 	var localFolder sql.NullString
 	var lastRun sql.NullInt64
-	var delMirror, autoChange, enabled int
+	var delMirror, autoChange, contOnErr, enabled int
 	err := s.Scan(
 		&j.ID, &j.UserID, &j.Name, &localFolder, &j.TargetType, &j.TargetMountID, &j.TargetPath,
 		&j.Direction, &delMirror, &j.ConflictPolicy, &j.EncryptMode, &j.EncryptKeyEnc, &j.EncryptSalt,
-		&j.ScheduleMinutes, &autoChange, &j.ExcludePatterns, &enabled, &lastRun, &j.LastStatus, &j.LastError, &j.LastSummary,
+		&j.ScheduleMinutes, &j.ScheduleTime, &autoChange, &j.ExcludePatterns,
+		&j.BandwidthLimitKbps, &j.Concurrency, &j.MaxDeletePct, &contOnErr,
+		&enabled, &lastRun, &j.LastStatus, &j.LastError, &j.LastSummary,
 		&j.CreatedAt, &j.UpdatedAt,
 	)
 	if err != nil {
@@ -88,14 +97,20 @@ func scanSyncJob(s interface{ Scan(dest ...any) error }) (SyncJob, error) {
 	}
 	j.DeleteMirror = delMirror != 0
 	j.AutoOnChange = autoChange != 0
+	j.ContinueOnError = contOnErr != 0
 	j.Enabled = enabled != 0
 	j.HasEncryptKey = j.EncryptKeyEnc != ""
+	if j.Concurrency < 1 {
+		j.Concurrency = 3
+	}
 	return j, nil
 }
 
 const syncJobColumns = `id, user_id, name, local_folder_id, target_type, target_mount_id, target_path,
 	direction, delete_mirror, conflict_policy, encrypt_mode, encrypt_key_enc, encrypt_salt,
-	schedule_minutes, auto_on_change, exclude_patterns, enabled, last_run_at, last_status, last_error, last_summary,
+	schedule_minutes, schedule_time, auto_on_change, exclude_patterns,
+	bandwidth_limit_kbps, concurrency, max_delete_pct, continue_on_error,
+	enabled, last_run_at, last_status, last_error, last_summary,
 	created_at, updated_at`
 
 func (r *SQLiteRepo) CreateSyncJob(ctx context.Context, j SyncJob) error {
@@ -106,12 +121,16 @@ func (r *SQLiteRepo) CreateSyncJob(ctx context.Context, j SyncJob) error {
 	if j.UpdatedAt == 0 {
 		j.UpdatedAt = now
 	}
+	if j.Concurrency < 1 {
+		j.Concurrency = 3
+	}
 	_, err := r.db.ExecContext(ctx, `INSERT INTO sync_jobs (`+syncJobColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		j.ID, j.UserID, j.Name, j.LocalFolderID, j.TargetType, j.TargetMountID, j.TargetPath,
 		j.Direction, boolToInt(j.DeleteMirror), j.ConflictPolicy, j.EncryptMode, j.EncryptKeyEnc, j.EncryptSalt,
-		j.ScheduleMinutes, boolToInt(j.AutoOnChange), j.ExcludePatterns, boolToInt(j.Enabled),
-		j.LastRunAt, j.LastStatus, j.LastError, j.LastSummary, j.CreatedAt, j.UpdatedAt,
+		j.ScheduleMinutes, j.ScheduleTime, boolToInt(j.AutoOnChange), j.ExcludePatterns,
+		j.BandwidthLimitKbps, j.Concurrency, j.MaxDeletePct, boolToInt(j.ContinueOnError),
+		boolToInt(j.Enabled), j.LastRunAt, j.LastStatus, j.LastError, j.LastSummary, j.CreatedAt, j.UpdatedAt,
 	)
 	return err
 }
@@ -161,16 +180,21 @@ func (r *SQLiteRepo) ListEnabledSyncJobs(ctx context.Context) ([]SyncJob, error)
 
 func (r *SQLiteRepo) UpdateSyncJob(ctx context.Context, j SyncJob) error {
 	j.UpdatedAt = time.Now().Unix()
+	if j.Concurrency < 1 {
+		j.Concurrency = 3
+	}
 	res, err := r.db.ExecContext(ctx, `UPDATE sync_jobs SET
 		name = ?, local_folder_id = ?, target_type = ?, target_mount_id = ?, target_path = ?,
 		direction = ?, delete_mirror = ?, conflict_policy = ?, encrypt_mode = ?,
-		encrypt_key_enc = ?, encrypt_salt = ?, schedule_minutes = ?, auto_on_change = ?,
-		exclude_patterns = ?, enabled = ?, updated_at = ?
+		encrypt_key_enc = ?, encrypt_salt = ?, schedule_minutes = ?, schedule_time = ?, auto_on_change = ?,
+		exclude_patterns = ?, bandwidth_limit_kbps = ?, concurrency = ?, max_delete_pct = ?, continue_on_error = ?,
+		enabled = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`,
 		j.Name, j.LocalFolderID, j.TargetType, j.TargetMountID, j.TargetPath,
 		j.Direction, boolToInt(j.DeleteMirror), j.ConflictPolicy, j.EncryptMode,
-		j.EncryptKeyEnc, j.EncryptSalt, j.ScheduleMinutes, boolToInt(j.AutoOnChange),
-		j.ExcludePatterns, boolToInt(j.Enabled), j.UpdatedAt, j.ID, j.UserID,
+		j.EncryptKeyEnc, j.EncryptSalt, j.ScheduleMinutes, j.ScheduleTime, boolToInt(j.AutoOnChange),
+		j.ExcludePatterns, j.BandwidthLimitKbps, j.Concurrency, j.MaxDeletePct, boolToInt(j.ContinueOnError),
+		boolToInt(j.Enabled), j.UpdatedAt, j.ID, j.UserID,
 	)
 	if err != nil {
 		return err
@@ -249,13 +273,18 @@ func (r *SQLiteRepo) DeleteSyncState(ctx context.Context, jobID, relPath string)
 	return err
 }
 
+func (r *SQLiteRepo) ResetSyncState(ctx context.Context, jobID string) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM sync_state WHERE job_id = ?`, jobID)
+	return err
+}
+
 func (r *SQLiteRepo) CreateSyncRun(ctx context.Context, run SyncRun) error {
 	_, err := r.db.ExecContext(ctx, `INSERT INTO sync_runs (
-		id, job_id, trigger, status, uploaded, downloaded, deleted, conflicts, skipped,
-		bytes_transferred, error_msg, started_at, finished_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, job_id, trigger, status, uploaded, downloaded, deleted, conflicts, skipped, failed,
+		bytes_transferred, error_msg, details_json, started_at, finished_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		run.ID, run.JobID, run.Trigger, run.Status, run.Uploaded, run.Downloaded, run.Deleted,
-		run.Conflicts, run.Skipped, run.BytesTransferred, run.ErrorMsg, run.StartedAt, run.FinishedAt,
+		run.Conflicts, run.Skipped, run.Failed, run.BytesTransferred, run.ErrorMsg, run.DetailsJSON, run.StartedAt, run.FinishedAt,
 	)
 	return err
 }
@@ -266,11 +295,11 @@ func (r *SQLiteRepo) FinishSyncRun(ctx context.Context, run SyncRun) error {
 		run.FinishedAt = &now
 	}
 	_, err := r.db.ExecContext(ctx, `UPDATE sync_runs SET
-		status = ?, uploaded = ?, downloaded = ?, deleted = ?, conflicts = ?, skipped = ?,
-		bytes_transferred = ?, error_msg = ?, finished_at = ?
+		status = ?, uploaded = ?, downloaded = ?, deleted = ?, conflicts = ?, skipped = ?, failed = ?,
+		bytes_transferred = ?, error_msg = ?, details_json = ?, finished_at = ?
 		WHERE id = ?`,
-		run.Status, run.Uploaded, run.Downloaded, run.Deleted, run.Conflicts, run.Skipped,
-		run.BytesTransferred, run.ErrorMsg, run.FinishedAt, run.ID,
+		run.Status, run.Uploaded, run.Downloaded, run.Deleted, run.Conflicts, run.Skipped, run.Failed,
+		run.BytesTransferred, run.ErrorMsg, run.DetailsJSON, run.FinishedAt, run.ID,
 	)
 	if err != nil {
 		return err
@@ -287,7 +316,7 @@ func (r *SQLiteRepo) ListSyncRuns(ctx context.Context, jobID string, limit int) 
 		limit = 30
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, job_id, trigger, status, uploaded, downloaded, deleted,
-		conflicts, skipped, bytes_transferred, error_msg, started_at, finished_at
+		conflicts, skipped, failed, bytes_transferred, error_msg, details_json, started_at, finished_at
 		FROM sync_runs WHERE job_id = ? ORDER BY started_at DESC LIMIT ?`, jobID, limit)
 	if err != nil {
 		return nil, err
@@ -298,7 +327,7 @@ func (r *SQLiteRepo) ListSyncRuns(ctx context.Context, jobID string, limit int) 
 		var run SyncRun
 		var fin sql.NullInt64
 		if err := rows.Scan(&run.ID, &run.JobID, &run.Trigger, &run.Status, &run.Uploaded, &run.Downloaded,
-			&run.Deleted, &run.Conflicts, &run.Skipped, &run.BytesTransferred, &run.ErrorMsg, &run.StartedAt, &fin); err != nil {
+			&run.Deleted, &run.Conflicts, &run.Skipped, &run.Failed, &run.BytesTransferred, &run.ErrorMsg, &run.DetailsJSON, &run.StartedAt, &fin); err != nil {
 			return nil, err
 		}
 		if fin.Valid {

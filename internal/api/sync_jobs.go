@@ -109,12 +109,57 @@ func (s *Server) StartSyncScheduler(ctx context.Context) {
 	}
 }
 
+func parseScheduleHHMM(v string) (int, int, bool) {
+	v = strings.TrimSpace(v)
+	if len(v) != 5 || v[2] != ':' {
+		return 0, 0, false
+	}
+	h := int(v[0]-'0')*10 + int(v[1]-'0')
+	m := int(v[3]-'0')*10 + int(v[4]-'0')
+	if v[0] < '0' || v[0] > '9' || v[1] < '0' || v[1] > '9' || v[3] < '0' || v[3] > '9' || v[4] < '0' || v[4] > '9' {
+		return 0, 0, false
+	}
+	if h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
+}
+
+func computeNextRunAt(j db.SyncJob, now time.Time) *int64 {
+	if !j.Enabled || j.ScheduleMinutes <= 0 {
+		return nil
+	}
+	if j.ScheduleMinutes == 1440 {
+		if h, m, ok := parseScheduleHHMM(j.ScheduleTime); ok {
+			todayTarget := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+			if now.Before(todayTarget) {
+				ts := todayTarget.Unix()
+				return &ts
+			}
+			// Si déjà passé aujourd'hui et pas encore tourné depuis todayTarget, imminent
+			if j.LastRunAt == nil || *j.LastRunAt < todayTarget.Unix() {
+				ts := now.Unix()
+				return &ts
+			}
+			ts := todayTarget.Add(24 * time.Hour).Unix()
+			return &ts
+		}
+	}
+	if j.LastRunAt == nil {
+		ts := now.Unix()
+		return &ts
+	}
+	ts := *j.LastRunAt + int64(j.ScheduleMinutes)*60
+	return &ts
+}
+
 func (s *Server) tickScheduledSyncJobs(ctx context.Context) {
 	jobs, err := s.repo.ListEnabledSyncJobs(ctx)
 	if err != nil {
 		return
 	}
-	now := time.Now().Unix()
+	nowTime := time.Now()
+	now := nowTime.Unix()
 	for _, job := range jobs {
 		if job.ScheduleMinutes <= 0 {
 			continue
@@ -122,11 +167,25 @@ func (s *Server) tickScheduledSyncJobs(ctx context.Context) {
 		if s.syncMgr.isRunning(job.ID) {
 			continue
 		}
+		if job.ScheduleMinutes == 1440 {
+			if h, m, ok := parseScheduleHHMM(job.ScheduleTime); ok {
+				todayTarget := time.Date(nowTime.Year(), nowTime.Month(), nowTime.Day(), h, m, 0, 0, nowTime.Location()).Unix()
+				if now < todayTarget {
+					continue
+				}
+				if job.LastRunAt != nil && *job.LastRunAt >= todayTarget {
+					continue
+				}
+				j := job
+				go s.executeSyncJob(context.Background(), j, "schedule", false)
+				continue
+			}
+		}
 		if job.LastRunAt != nil && now-*job.LastRunAt < int64(job.ScheduleMinutes)*60 {
 			continue
 		}
 		j := job
-		go s.executeSyncJob(context.Background(), j, "schedule")
+		go s.executeSyncJob(context.Background(), j, "schedule", false)
 	}
 }
 
@@ -184,7 +243,7 @@ func (s *Server) scheduleDebouncedSync(jobID string) {
 		if err != nil || !job.Enabled {
 			return
 		}
-		s.executeSyncJob(ctx, job, "auto")
+		s.executeSyncJob(ctx, job, "auto", false)
 	})
 }
 
@@ -214,7 +273,25 @@ func (s *Server) openSyncTarget(ctx context.Context, u db.User, job db.SyncJob) 
 	}
 }
 
-func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger string) {
+func (s *Server) decryptSyncJobKey(job db.SyncJob) ([]byte, error) {
+	if job.EncryptMode != "content" && job.EncryptMode != "full" {
+		return nil, nil
+	}
+	if s.s3Secrets == nil || job.EncryptKeyEnc == "" {
+		return nil, errors.New("clé de chiffrement indisponible")
+	}
+	rawB64, err := s.s3Secrets.Decrypt("sync:"+job.ID, job.EncryptKeyEnc)
+	if err != nil {
+		return nil, errors.New("déchiffrement de la clé de synchronisation impossible")
+	}
+	encKey, err := base64.RawStdEncoding.DecodeString(rawB64)
+	if err != nil || len(encKey) != 32 {
+		return nil, errors.New("clé de chiffrement corrompue")
+	}
+	return encKey, nil
+}
+
+func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger string, forceDeleteGuard bool) {
 	runCtx, cancel := context.WithCancel(ctx)
 	if !s.syncMgr.tryStart(job.ID, cancel) {
 		cancel()
@@ -236,35 +313,43 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 	_ = s.repo.CreateSyncRun(context.Background(), run)
 	_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, "running", "", job.LastSummary, &now)
 
+	sendSyncAlert := func(jobName, errMsg string) {
+		ncfg := s.loadNotifyConfig(context.Background())
+		if ncfg.Enabled && ncfg.AlertSyncError {
+			go func(name, msg string) {
+				nctx, ncancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer ncancel()
+				_ = s.sendAlert(
+					nctx,
+					ncfg,
+					fmt.Sprintf("FlexyCloud — Alerte synchro « %s »", name),
+					fmt.Sprintf("La synchronisation « %s » (%s) nécessite votre attention : %s", name, trigger, msg),
+				)
+			}(jobName, errMsg)
+		}
+	}
+
 	fail := func(err error) {
 		fin := time.Now().Unix()
 		cancelled := errors.Is(err, context.Canceled)
+		guardBlocked := errors.Is(err, syncengine.ErrDeleteGuardTriggered)
 		msg := err.Error()
+		status := "error"
 		if cancelled {
 			msg = "Synchronisation annulée par l'utilisateur"
+		} else if guardBlocked {
+			status = "guard_blocked"
 		}
-		run.Status = "error"
+		run.Status = status
 		run.ErrorMsg = msg
 		run.FinishedAt = &fin
 		_ = s.repo.FinishSyncRun(context.Background(), run)
-		_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, "error", msg, job.LastSummary, &fin)
+		_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, status, msg, job.LastSummary, &fin)
 		if s.log != nil {
-			s.log.Warn("synchronisation échouée", "jobId", job.ID, "name", job.Name, "cancelled", cancelled, "error", msg)
+			s.log.Warn("synchronisation interrompue", "jobId", job.ID, "name", job.Name, "status", status, "error", msg)
 		}
 		if !cancelled {
-			ncfg := s.loadNotifyConfig(context.Background())
-			if ncfg.Enabled && ncfg.AlertSyncError {
-				go func(jobName, errMsg string) {
-					nctx, ncancel := context.WithTimeout(context.Background(), 10*time.Second)
-					defer ncancel()
-					_ = s.sendAlert(
-						nctx,
-						ncfg,
-						fmt.Sprintf("FlexyCloud — Échec synchro « %s »", jobName),
-						fmt.Sprintf("La synchronisation « %s » (%s) a échoué : %s", jobName, trigger, errMsg),
-					)
-				}(job.Name, msg)
-			}
+			sendSyncAlert(job.Name, msg)
 		}
 	}
 
@@ -274,22 +359,10 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 		return
 	}
 
-	var encKey []byte
-	if job.EncryptMode == "content" || job.EncryptMode == "full" {
-		if s.s3Secrets == nil || job.EncryptKeyEnc == "" {
-			fail(errors.New("clé de chiffrement indisponible"))
-			return
-		}
-		rawB64, err := s.s3Secrets.Decrypt("sync:"+job.ID, job.EncryptKeyEnc)
-		if err != nil {
-			fail(errors.New("déchiffrement de la clé de synchronisation impossible"))
-			return
-		}
-		encKey, err = base64.RawStdEncoding.DecodeString(rawB64)
-		if err != nil || len(encKey) != 32 {
-			fail(errors.New("clé de chiffrement corrompue"))
-			return
-		}
+	encKey, err := s.decryptSyncJobKey(job)
+	if err != nil {
+		fail(err)
+		return
 	}
 
 	target, _, err := s.openSyncTarget(runCtx, u, job)
@@ -299,8 +372,12 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 	}
 	defer target.Close()
 
-	summary, err := syncengine.RunWithProgress(runCtx, s.repo, s.store, job, target, encKey, s.cfg.MaxUploadBytes, func(p syncengine.ProgressSnapshot) {
-		s.syncMgr.setProgress(job.ID, p)
+	summary, err := syncengine.RunWithOptions(runCtx, s.repo, s.store, job, target, encKey, syncengine.RunOptions{
+		MaxFileBytes:     s.cfg.MaxUploadBytes,
+		ForceDeleteGuard: forceDeleteGuard,
+		OnProgress: func(p syncengine.ProgressSnapshot) {
+			s.syncMgr.setProgress(job.ID, p)
+		},
 	})
 	if err != nil {
 		fail(err)
@@ -308,16 +385,26 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 	}
 
 	fin := time.Now().Unix()
-	run.Status = "ok"
+	status := "ok"
+	errMsg := ""
+	if summary.Failed > 0 {
+		status = "partial"
+		errMsg = fmt.Sprintf("%d fichier(s) en erreur (consultez l'historique détaillé)", summary.Failed)
+		sendSyncAlert(job.Name, errMsg)
+	}
+	run.Status = status
 	run.Uploaded = summary.Uploaded
 	run.Downloaded = summary.Downloaded
 	run.Deleted = summary.Deleted
 	run.Conflicts = summary.Conflicts
 	run.Skipped = summary.Skipped
+	run.Failed = summary.Failed
 	run.BytesTransferred = summary.BytesTransferred
+	run.ErrorMsg = errMsg
+	run.DetailsJSON = summary.DetailsJSON()
 	run.FinishedAt = &fin
 	_ = s.repo.FinishSyncRun(context.Background(), run)
-	_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, "ok", "", summary.JSON(), &fin)
+	_ = s.repo.UpdateSyncJobStatus(context.Background(), job.ID, status, errMsg, summary.JSON(), &fin)
 }
 
 // --- Handlers HTTP REST ---
@@ -327,6 +414,7 @@ type syncJobResponse struct {
 	LocalFolderName string                       `json:"localFolderName"`
 	TargetMountName string                       `json:"targetMountName"`
 	Running         bool                         `json:"running"`
+	NextRunAt       *int64                       `json:"nextRunAt,omitempty"`
 	Progress        *syncengine.ProgressSnapshot `json:"progress,omitempty"`
 }
 
@@ -336,6 +424,7 @@ func (s *Server) enrichSyncJob(ctx context.Context, u db.User, j db.SyncJob) syn
 		LocalFolderName: "Mes fichiers (racine)",
 		TargetMountName: j.TargetMountID,
 		Running:         s.syncMgr.isRunning(j.ID),
+		NextRunAt:       computeNextRunAt(j, time.Now()),
 		Progress:        s.syncMgr.getProgress(j.ID),
 	}
 	if j.LocalFolderID != nil && *j.LocalFolderID != "" {
@@ -379,20 +468,25 @@ func (s *Server) handleListSyncJobs(w http.ResponseWriter, r *http.Request) {
 }
 
 type syncJobInput struct {
-	Name            string  `json:"name"`
-	LocalFolderID   *string `json:"localFolderId"`
-	TargetType      string  `json:"targetType"`
-	TargetMountID   string  `json:"targetMountId"`
-	TargetPath      string  `json:"targetPath"`
-	Direction       string  `json:"direction"`
-	DeleteMirror    bool    `json:"deleteMirror"`
-	ConflictPolicy  string  `json:"conflictPolicy"`
-	EncryptMode     string  `json:"encryptMode"`
-	EncryptPassword string  `json:"encryptPassword"`
-	ScheduleMinutes int     `json:"scheduleMinutes"`
-	AutoOnChange    bool    `json:"autoOnChange"`
-	ExcludePatterns *string `json:"excludePatterns"`
-	Enabled         *bool   `json:"enabled"`
+	Name               string  `json:"name"`
+	LocalFolderID      *string `json:"localFolderId"`
+	TargetType         string  `json:"targetType"`
+	TargetMountID      string  `json:"targetMountId"`
+	TargetPath         string  `json:"targetPath"`
+	Direction          string  `json:"direction"`
+	DeleteMirror       bool    `json:"deleteMirror"`
+	ConflictPolicy     string  `json:"conflictPolicy"`
+	EncryptMode        string  `json:"encryptMode"`
+	EncryptPassword    string  `json:"encryptPassword"`
+	ScheduleMinutes    int     `json:"scheduleMinutes"`
+	ScheduleTime       *string `json:"scheduleTime"`
+	AutoOnChange       bool    `json:"autoOnChange"`
+	ExcludePatterns    *string `json:"excludePatterns"`
+	BandwidthLimitKbps *int    `json:"bandwidthLimitKbps"`
+	Concurrency        *int    `json:"concurrency"`
+	MaxDeletePct       *int    `json:"maxDeletePct"`
+	ContinueOnError    *bool   `json:"continueOnError"`
+	Enabled            *bool   `json:"enabled"`
 }
 
 func normalizeTargetPath(p string) string {
@@ -512,25 +606,54 @@ func (s *Server) handleCreateSyncJob(w http.ResponseWriter, r *http.Request) {
 			excludePatterns = excludePatterns[:2000]
 		}
 	}
+	scheduleTime := ""
+	if req.ScheduleTime != nil && strings.TrimSpace(*req.ScheduleTime) != "" {
+		if _, _, ok := parseScheduleHHMM(*req.ScheduleTime); !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "heure planifiée invalide (format HH:MM attendu)"})
+			return
+		}
+		scheduleTime = strings.TrimSpace(*req.ScheduleTime)
+	}
+	bwKbps := 0
+	if req.BandwidthLimitKbps != nil {
+		bwKbps = max(0, min(*req.BandwidthLimitKbps, 1024*1024))
+	}
+	concurrency := 3
+	if req.Concurrency != nil {
+		concurrency = max(1, min(*req.Concurrency, 4))
+	}
+	maxDeletePct := 30
+	if req.MaxDeletePct != nil {
+		maxDeletePct = max(0, min(*req.MaxDeletePct, 100))
+	}
+	continueOnError := true
+	if req.ContinueOnError != nil {
+		continueOnError = *req.ContinueOnError
+	}
 	job := db.SyncJob{
-		ID:              jobID,
-		UserID:          u.ID,
-		Name:            req.Name,
-		LocalFolderID:   req.LocalFolderID,
-		TargetType:      req.TargetType,
-		TargetMountID:   req.TargetMountID,
-		TargetPath:      normalizeTargetPath(req.TargetPath),
-		Direction:       req.Direction,
-		DeleteMirror:    req.DeleteMirror,
-		ConflictPolicy:  req.ConflictPolicy,
-		EncryptMode:     req.EncryptMode,
-		EncryptKeyEnc:   keyEnc,
-		EncryptSalt:     salt,
-		HasEncryptKey:   keyEnc != "",
-		ScheduleMinutes: max(0, req.ScheduleMinutes),
-		AutoOnChange:    req.AutoOnChange,
-		ExcludePatterns: excludePatterns,
-		Enabled:         enabled,
+		ID:                 jobID,
+		UserID:             u.ID,
+		Name:               req.Name,
+		LocalFolderID:      req.LocalFolderID,
+		TargetType:         req.TargetType,
+		TargetMountID:      req.TargetMountID,
+		TargetPath:         normalizeTargetPath(req.TargetPath),
+		Direction:          req.Direction,
+		DeleteMirror:       req.DeleteMirror,
+		ConflictPolicy:     req.ConflictPolicy,
+		EncryptMode:        req.EncryptMode,
+		EncryptKeyEnc:      keyEnc,
+		EncryptSalt:        salt,
+		HasEncryptKey:      keyEnc != "",
+		ScheduleMinutes:    max(0, req.ScheduleMinutes),
+		ScheduleTime:       scheduleTime,
+		AutoOnChange:       req.AutoOnChange,
+		ExcludePatterns:    excludePatterns,
+		BandwidthLimitKbps: bwKbps,
+		Concurrency:        concurrency,
+		MaxDeletePct:       maxDeletePct,
+		ContinueOnError:    continueOnError,
+		Enabled:            enabled,
 	}
 	if err := s.repo.CreateSyncJob(ctx, job); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "création de la synchronisation impossible"})
@@ -577,6 +700,16 @@ func (s *Server) handleUpdateSyncJob(w http.ResponseWriter, r *http.Request) {
 	cur.TargetPath = normalizeTargetPath(req.TargetPath)
 	cur.DeleteMirror = req.DeleteMirror
 	cur.ScheduleMinutes = max(0, req.ScheduleMinutes)
+	if req.ScheduleTime != nil {
+		st := strings.TrimSpace(*req.ScheduleTime)
+		if st != "" {
+			if _, _, ok := parseScheduleHHMM(st); !ok {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "heure planifiée invalide (format HH:MM attendu)"})
+				return
+			}
+		}
+		cur.ScheduleTime = st
+	}
 	cur.AutoOnChange = req.AutoOnChange
 	if req.ExcludePatterns != nil {
 		ep := strings.TrimSpace(*req.ExcludePatterns)
@@ -584,6 +717,18 @@ func (s *Server) handleUpdateSyncJob(w http.ResponseWriter, r *http.Request) {
 			ep = ep[:2000]
 		}
 		cur.ExcludePatterns = ep
+	}
+	if req.BandwidthLimitKbps != nil {
+		cur.BandwidthLimitKbps = max(0, min(*req.BandwidthLimitKbps, 1024*1024))
+	}
+	if req.Concurrency != nil {
+		cur.Concurrency = max(1, min(*req.Concurrency, 4))
+	}
+	if req.MaxDeletePct != nil {
+		cur.MaxDeletePct = max(0, min(*req.MaxDeletePct, 100))
+	}
+	if req.ContinueOnError != nil {
+		cur.ContinueOnError = *req.ContinueOnError
 	}
 	if req.Enabled != nil {
 		cur.Enabled = *req.Enabled
@@ -661,8 +806,81 @@ func (s *Server) handleRunSyncJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "cette synchronisation est déjà en cours"})
 		return
 	}
-	go s.executeSyncJob(context.Background(), job, "manual")
+	var body struct {
+		ForceDeleteGuard bool `json:"forceDeleteGuard"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	go s.executeSyncJob(context.Background(), job, "manual", body.ForceDeleteGuard)
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true, "jobId": job.ID})
+}
+
+func (s *Server) handleRunAllSyncJobs(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	jobs, err := s.repo.ListSyncJobsByUser(r.Context(), u.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "chargement des synchronisations impossible"})
+		return
+	}
+	started := 0
+	for _, j := range jobs {
+		if !j.Enabled || s.syncMgr.isRunning(j.ID) {
+			continue
+		}
+		jobCopy := j
+		go s.executeSyncJob(context.Background(), jobCopy, "manual", false)
+		started++
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"started": started})
+}
+
+func (s *Server) handleDryRunSyncJob(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	id := r.PathValue("id")
+	job, err := s.repo.GetSyncJob(ctx, id)
+	if err != nil || job.UserID != u.ID {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "synchronisation introuvable"})
+		return
+	}
+	encKey, err := s.decryptSyncJobKey(job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	target, _, err := s.openSyncTarget(ctx, u, job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	defer target.Close()
+
+	res, err := syncengine.DryRun(ctx, s.repo, job, target, encKey)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleResetSyncJobState(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	ctx := r.Context()
+	id := r.PathValue("id")
+	job, err := s.repo.GetSyncJob(ctx, id)
+	if err != nil || job.UserID != u.ID {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "synchronisation introuvable"})
+		return
+	}
+	if s.syncMgr.isRunning(job.ID) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "impossible pendant une synchronisation en cours"})
+		return
+	}
+	if err := s.repo.ResetSyncState(ctx, job.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "réinitialisation impossible"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"reset": true})
 }
 
 func (s *Server) handleCancelSyncJob(w http.ResponseWriter, r *http.Request) {

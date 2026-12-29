@@ -32,6 +32,7 @@ import type {
   SearchResponse,
   SessionView,
   ShareRecord,
+  SyncDryRunResult,
   SyncJob,
   SyncJobInput,
   SyncRun,
@@ -1413,9 +1414,32 @@ export const api = {
     });
   },
 
-  runSyncJob(id: string): Promise<{ started: boolean; jobId: string }> {
+  runSyncJob(id: string, forceDeleteGuard = false): Promise<{ started: boolean; jobId: string }> {
     return request<{ started: boolean; jobId: string }>(
       `/api/v1/sync-jobs/${encodeURIComponent(id)}/run`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ forceDeleteGuard }),
+      },
+    );
+  },
+
+  runAllSyncJobs(): Promise<{ started: number }> {
+    return request<{ started: number }>('/api/v1/sync-jobs/run-all', {
+      method: 'POST',
+    });
+  },
+
+  dryRunSyncJob(id: string): Promise<SyncDryRunResult> {
+    return request<SyncDryRunResult>(
+      `/api/v1/sync-jobs/${encodeURIComponent(id)}/dry-run`,
+      { method: 'POST' },
+    );
+  },
+
+  resetSyncJobState(id: string): Promise<{ reset: boolean }> {
+    return request<{ reset: boolean }>(
+      `/api/v1/sync-jobs/${encodeURIComponent(id)}/reset-state`,
       { method: 'POST' },
     );
   },

@@ -253,9 +253,12 @@ func (s *Server) routes() {
 	// Synchronisations planifiées / temps réel (uni & bidirectionnelles, chiffrées)
 	s.mux.Handle("GET /api/v1/sync-jobs", s.requireAuth(http.HandlerFunc(s.handleListSyncJobs)))
 	s.mux.Handle("POST /api/v1/sync-jobs", s.requireAuth(http.HandlerFunc(s.handleCreateSyncJob)))
+	s.mux.Handle("POST /api/v1/sync-jobs/run-all", s.requireAuth(http.HandlerFunc(s.handleRunAllSyncJobs)))
 	s.mux.Handle("PATCH /api/v1/sync-jobs/{id}", s.requireAuth(http.HandlerFunc(s.handleUpdateSyncJob)))
 	s.mux.Handle("DELETE /api/v1/sync-jobs/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteSyncJob)))
 	s.mux.Handle("POST /api/v1/sync-jobs/{id}/run", s.requireAuth(http.HandlerFunc(s.handleRunSyncJob)))
+	s.mux.Handle("POST /api/v1/sync-jobs/{id}/dry-run", s.requireAuth(http.HandlerFunc(s.handleDryRunSyncJob)))
+	s.mux.Handle("POST /api/v1/sync-jobs/{id}/reset-state", s.requireAuth(http.HandlerFunc(s.handleResetSyncJobState)))
 	s.mux.Handle("POST /api/v1/sync-jobs/{id}/cancel", s.requireAuth(http.HandlerFunc(s.handleCancelSyncJob)))
 	s.mux.Handle("GET /api/v1/sync-jobs/{id}/runs", s.requireAuth(http.HandlerFunc(s.handleListSyncJobRuns)))
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync"
 
 	"cloud/internal/s3mount"
 	"cloud/internal/sftpmount"
@@ -64,41 +65,27 @@ func NewS3Target(c *s3mount.Client) *S3Target {
 }
 
 func (t *S3Target) ListRecursive(ctx context.Context, basePath string) ([]RemoteEntry, error) {
-	var out []RemoteEntry
-	var walk func(prefix string, depth int) error
-	walk = func(prefix string, depth int) error {
-		if depth > 24 {
-			return nil
-		}
-		res, err := t.client.List(ctx, prefix)
-		if err != nil {
-			return err
-		}
-		for _, f := range res.Objects {
-			rel := trimBase(basePath, f.Key)
-			if rel == "" {
-				continue
-			}
-			out = append(out, RemoteEntry{
-				RelPath: rel,
-				Size:    f.Size,
-				ModTime: f.LastModified,
-				ETag:    strings.Trim(f.ETag, `"`),
-			})
-		}
-		for _, d := range res.Folders {
-			if err := walk(d.Prefix, depth+1); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 	base := strings.Trim(basePath, "/")
-	if base != "" {
-		base += "/"
+	prefix := base
+	if prefix != "" {
+		prefix += "/"
 	}
-	if err := walk(base, 0); err != nil {
+	objs, err := t.client.ListAll(ctx, prefix)
+	if err != nil {
 		return nil, err
+	}
+	out := make([]RemoteEntry, 0, len(objs))
+	for _, f := range objs {
+		rel := trimBase(basePath, f.Key)
+		if rel == "" {
+			continue
+		}
+		out = append(out, RemoteEntry{
+			RelPath: rel,
+			Size:    f.Size,
+			ModTime: f.LastModified,
+			ETag:    strings.Trim(f.ETag, `"`),
+		})
 	}
 	return out, nil
 }
@@ -128,7 +115,8 @@ func (t *S3Target) Close() error { return nil }
 // --- Adaptateur SFTP ---
 
 type SFTPTarget struct {
-	client *sftpmount.Client
+	client  *sftpmount.Client
+	mkdirMu sync.Mutex
 }
 
 func NewSFTPTarget(c *sftpmount.Client) *SFTPTarget {
@@ -181,6 +169,8 @@ func (t *SFTPTarget) ListRecursive(ctx context.Context, basePath string) ([]Remo
 }
 
 func (t *SFTPTarget) ensureParents(fullPath string) {
+	t.mkdirMu.Lock()
+	defer t.mkdirMu.Unlock()
 	dir := path.Dir(strings.Trim(fullPath, "/"))
 	if dir == "." || dir == "" {
 		return
@@ -230,7 +220,8 @@ func (t *SFTPTarget) Close() error {
 // --- Adaptateur WebDAV ---
 
 type WebDAVTarget struct {
-	client *webdavmount.Client
+	client  *webdavmount.Client
+	mkdirMu sync.Mutex
 }
 
 func NewWebDAVTarget(c *webdavmount.Client) *WebDAVTarget {
@@ -282,6 +273,8 @@ func (t *WebDAVTarget) ListRecursive(ctx context.Context, basePath string) ([]Re
 }
 
 func (t *WebDAVTarget) ensureParents(ctx context.Context, fullPath string) {
+	t.mkdirMu.Lock()
+	defer t.mkdirMu.Unlock()
 	dir := path.Dir(strings.Trim(fullPath, "/"))
 	if dir == "." || dir == "" {
 		return

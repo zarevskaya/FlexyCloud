@@ -1,0 +1,12 @@
+-- +goose Up
+ALTER TABLE sync_jobs ADD COLUMN bandwidth_limit_kbps INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sync_jobs ADD COLUMN concurrency INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE sync_jobs ADD COLUMN schedule_time TEXT NOT NULL DEFAULT '';
+ALTER TABLE sync_jobs ADD COLUMN max_delete_pct INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE sync_jobs ADD COLUMN continue_on_error INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE sync_runs ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sync_runs ADD COLUMN details_json TEXT NOT NULL DEFAULT '';
+
+-- +goose Down
+SELECT 1;
