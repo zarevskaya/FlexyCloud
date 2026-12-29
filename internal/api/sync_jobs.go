@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"cloud/internal/db"
+	"cloud/internal/storage"
 	"cloud/internal/syncengine"
 )
 
@@ -377,10 +378,14 @@ func (s *Server) executeSyncJob(ctx context.Context, job db.SyncJob, trigger str
 	defer target.Close()
 
 	summary, err := syncengine.RunWithOptions(runCtx, s.repo, s.store, job, target, encKey, syncengine.RunOptions{
-		MaxFileBytes:     s.cfg.MaxUploadBytes,
+		MaxFileBytes:     s.maxUploadBytes(runCtx),
+		QuotaBytes:       u.QuotaBytes,
 		ForceDeleteGuard: forceDeleteGuard,
 		OnProgress: func(p syncengine.ProgressSnapshot) {
 			s.syncMgr.setProgress(job.ID, p)
+		},
+		ScanBlob: func(sctx context.Context, fileName, storageKey string) (string, bool) {
+			return s.scanUploadedBlob(sctx, nil, u, fileName, storageKey)
 		},
 	})
 	if err != nil {
@@ -1157,7 +1162,7 @@ func (s *Server) handleRestoreSyncJobFiles(w http.ResponseWriter, r *http.Reques
 		TargetFolderID *string  `json:"targetFolderId"`
 		UseJobFolder   bool     `json:"useJobFolder"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
+	if err := readJSONLimit(w, r, &body, 256<<10); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
 		return
 	}
@@ -1192,7 +1197,7 @@ func (s *Server) handleRestoreSyncJobFiles(w http.ResponseWriter, r *http.Reques
 
 	restored := 0
 	var errs []string
-	maxBytes := s.cfg.MaxUploadBytes
+	maxBytes := s.maxUploadBytes(ctx)
 	if maxBytes <= 0 {
 		maxBytes = 5 << 30
 	}
@@ -1202,6 +1207,47 @@ func (s *Server) handleRestoreSyncJobFiles(w http.ResponseWriter, r *http.Reques
 		if relPath == "" {
 			continue
 		}
+		dirPart := path.Dir(relPath)
+		rawFileName := path.Base(relPath)
+		fileName, vErr := validateName(rawFileName)
+		if vErr != nil {
+			errs = append(errs, fmt.Sprintf("%s : nom de fichier invalide", relPath))
+			continue
+		}
+		var cleanSegs []string
+		if dirPart != "." && dirPart != "" && dirPart != "/" {
+			validDir := true
+			for _, seg := range strings.Split(dirPart, "/") {
+				cleanSeg, sErr := validateName(seg)
+				if sErr != nil {
+					errs = append(errs, fmt.Sprintf("%s : nom de dossier invalide", relPath))
+					validDir = false
+					break
+				}
+				cleanSegs = append(cleanSegs, cleanSeg)
+			}
+			if !validDir {
+				continue
+			}
+		}
+
+		fileLimit := maxBytes
+		if u.QuotaBytes != nil {
+			used, qErr := s.repo.UserUsedBytes(ctx, u.ID)
+			if qErr != nil {
+				errs = append(errs, fmt.Sprintf("%s : vérification du quota impossible", relPath))
+				continue
+			}
+			remaining := *u.QuotaBytes - used
+			if remaining <= 0 {
+				errs = append(errs, fmt.Sprintf("%s : quota de stockage dépassé", relPath))
+				continue
+			}
+			if remaining < fileLimit {
+				fileLimit = remaining
+			}
+		}
+
 		remoteRel, err := syncengine.EncodeRemotePath(job.EncryptMode, encKey, relPath)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s : %v", relPath, err))
@@ -1223,20 +1269,27 @@ func (s *Server) handleRestoreSyncJobFiles(w http.ResponseWriter, r *http.Reques
 			reader = dr
 		}
 		storageKey := uuid.NewString()
-		putRes, perr := s.store.Put(ctx, storageKey, reader, maxBytes)
+		putRes, perr := s.store.Put(ctx, storageKey, reader, fileLimit)
 		_ = rc.Close()
 		if perr != nil {
 			_ = s.store.Delete(context.Background(), storageKey)
-			errs = append(errs, fmt.Sprintf("%s : %v", relPath, perr))
+			if errors.Is(perr, storage.ErrTooLarge) {
+				errs = append(errs, fmt.Sprintf("%s : fichier trop volumineux ou quota dépassé", relPath))
+			} else {
+				errs = append(errs, fmt.Sprintf("%s : %v", relPath, perr))
+			}
+			continue
+		}
+
+		if sig, blocked := s.scanUploadedBlob(ctx, r, u, fileName, storageKey); blocked {
+			_ = s.store.Delete(context.Background(), storageKey)
+			errs = append(errs, fmt.Sprintf("%s : bloqué par l'antivirus (%s)", relPath, sig))
 			continue
 		}
 
 		parentID := rootFolderID
-		dirPart := path.Dir(relPath)
-		fileName := path.Base(relPath)
-		if dirPart != "." && dirPart != "" && dirPart != "/" {
-			segs := strings.Split(dirPart, "/")
-			folder, ferr := s.repo.EnsureFolderPath(ctx, u.ID, rootFolderID, segs)
+		if len(cleanSegs) > 0 {
+			folder, ferr := s.repo.EnsureFolderPath(ctx, u.ID, rootFolderID, cleanSegs)
 			if ferr != nil {
 				_ = s.store.Delete(context.Background(), storageKey)
 				errs = append(errs, fmt.Sprintf("%s : %v", relPath, ferr))
@@ -1273,6 +1326,10 @@ func (s *Server) handleRestoreSyncJobFiles(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		restored++
+	}
+
+	if restored > 0 {
+		s.notifySyncChange(u.ID, rootFolderID)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{

@@ -205,6 +205,7 @@ type Repository interface {
 	CreateUser(ctx context.Context, u User) error
 	GetUserByUsername(ctx context.Context, username string) (User, error)
 	GetUserByID(ctx context.Context, id string) (User, error)
+	GetUserByExternalSubject(ctx context.Context, authProvider, externalSubject string) (User, error)
 	ListUsersAdmin(ctx context.Context) ([]AdminUserSummary, error)
 	UpdateUserPassword(ctx context.Context, userID, passwordHash string) error
 	UpdateUserAdmin(ctx context.Context, userID, role string, quotaBytes *int64, newPasswordHash *string) (User, error)
@@ -258,6 +259,7 @@ type Repository interface {
 	PurgeExpiredTrash(ctx context.Context, cutoffUnix int64) ([]string, error)
 	PurgeExpiredTrashForUser(ctx context.Context, userID string, cutoffUnix int64) ([]string, error)
 	ListAllActiveFiles(ctx context.Context) ([]FileRecord, error)
+	ListUserMediaFiles(ctx context.Context, userID, kind string) ([]FileRecord, error)
 	ListUserTags(ctx context.Context, userID string) ([]FileTag, error)
 	CreateTag(ctx context.Context, t FileTag) error
 	DeleteTag(ctx context.Context, userID, tagID string) error
@@ -391,6 +393,13 @@ func (r *SQLiteRepo) GetUserByID(ctx context.Context, id string) (User, error) {
 		`SELECT id, username, password_hash, auth_provider, external_subject, role, quota_bytes, created_at,
 		        totp_secret, totp_enabled, totp_recovery_hashes, preferences, wallpaper_key
 		 FROM users WHERE id = ?`, id))
+}
+
+func (r *SQLiteRepo) GetUserByExternalSubject(ctx context.Context, authProvider, externalSubject string) (User, error) {
+	return r.scanUser(r.db.QueryRowContext(ctx,
+		`SELECT id, username, password_hash, auth_provider, external_subject, role, quota_bytes, created_at,
+		        totp_secret, totp_enabled, totp_recovery_hashes, preferences, wallpaper_key
+		 FROM users WHERE auth_provider = ? AND external_subject = ?`, authProvider, externalSubject))
 }
 
 func (r *SQLiteRepo) scanUser(row *sql.Row) (User, error) {

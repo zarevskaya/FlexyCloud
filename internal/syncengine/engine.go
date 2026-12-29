@@ -66,8 +66,10 @@ type DryRunResult struct {
 // RunOptions configure l'exécution d'une synchronisation.
 type RunOptions struct {
 	MaxFileBytes     int64
+	QuotaBytes       *int64
 	ForceDeleteGuard bool
 	OnProgress       func(ProgressSnapshot)
+	ScanBlob         func(ctx context.Context, fileName, storageKey string) (signature string, blocked bool)
 }
 
 // ProgressSnapshot décrit l'avancement temps réel d'une synchronisation en cours.
@@ -851,6 +853,25 @@ func RunWithOptions(ctx context.Context, repo db.Repository, store storage.Stora
 		emitLocked("syncing", true)
 		progMu.Unlock()
 
+		fileLimit := maxFileBytes
+		if opts.QuotaBytes != nil {
+			used, qErr := repo.UserUsedBytes(wctx, job.UserID)
+			if qErr != nil {
+				return fmt.Errorf("vérification quota %s : %w", destRel, qErr)
+			}
+			var existingSize int64
+			if existingLocal != nil && targetRelOverride == "" {
+				existingSize = existingLocal.File.Size
+			}
+			remaining := *opts.QuotaBytes - (used - existingSize)
+			if remaining <= 0 {
+				return fmt.Errorf("quota de stockage dépassé pour %s", destRel)
+			}
+			if remaining < fileLimit {
+				fileLimit = remaining
+			}
+		}
+
 		var (
 			storageKey   string
 			putRes       storage.PutResult
@@ -893,7 +914,7 @@ func RunWithOptions(ctx context.Context, repo db.Repository, store storage.Stora
 				},
 			}
 			storageKey = uuid.NewString()
-			res, err := store.Put(wctx, storageKey, tr, maxFileBytes)
+			res, err := store.Put(wctx, storageKey, tr, fileLimit)
 			if err != nil {
 				_ = store.Delete(context.Background(), storageKey)
 				return fmt.Errorf("écriture locale %s : %w", destRel, err)
@@ -903,6 +924,13 @@ func RunWithOptions(ctx context.Context, repo db.Repository, store storage.Stora
 		})
 		if err != nil {
 			return err
+		}
+
+		if opts.ScanBlob != nil {
+			if sig, blocked := opts.ScanBlob(wctx, path.Base(destRel), storageKey); blocked {
+				_ = store.Delete(context.Background(), storageKey)
+				return fmt.Errorf("fichier bloqué par l'antivirus (%s) : %s", sig, destRel)
+			}
 		}
 
 		parentID := job.LocalFolderID

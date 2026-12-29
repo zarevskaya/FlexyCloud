@@ -172,26 +172,20 @@ func (s *Server) handleListPhotos(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	allFiles, err := s.repo.ListAllActiveFiles(ctx)
+	mediaFiles, err := s.repo.ListUserMediaFiles(ctx, u.ID, kindFilter)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "chargement de la galerie impossible"})
 		return
 	}
 
-	items := make([]photoItem, 0, 64)
-	for _, f := range allFiles {
-		if f.UserID != u.ID {
-			continue
-		}
+	items := make([]photoItem, 0, len(mediaFiles))
+	for _, f := range mediaFiles {
 		var kind string
 		if strings.HasPrefix(f.MimeType, "image/") && f.MimeType != "image/svg+xml" {
 			kind = "image"
 		} else if strings.HasPrefix(f.MimeType, "video/") {
 			kind = "video"
 		} else {
-			continue
-		}
-		if kindFilter != "" && kind != kindFilter {
 			continue
 		}
 		items = append(items, photoItem{

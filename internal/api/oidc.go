@@ -48,6 +48,8 @@ type oidcPendingState struct {
 	ExpiresAt time.Time
 }
 
+const maxOIDCPendingStates = 1000
+
 var (
 	oidcStateMu sync.Mutex
 	oidcStates  = make(map[string]oidcPendingState)
@@ -225,6 +227,11 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 			delete(oidcStates, k)
 		}
 	}
+	if len(oidcStates) >= maxOIDCPendingStates {
+		oidcStateMu.Unlock()
+		redirectOIDCError(w, r, "Trop de connexions SSO en cours, veuillez réessayer.")
+		return
+	}
 	oidcStates[state] = oidcPendingState{
 		Verifier:  verifier,
 		Nonce:     nonce,
@@ -394,17 +401,46 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		addCand("sso_" + userinfo.Sub)
 	}
 
+	// Liaison stricte par (auth_provider='oidc', external_subject=sub) :
+	// ne jamais associer automatiquement une identité OIDC à un compte local existant
+	// par simple correspondance de nom d'utilisateur (évite toute usurpation / contournement 2FA).
 	var matched *db.User
-	for _, cand := range candidates {
-		if existing, err := s.repo.GetUserByUsername(ctx, cand); err == nil {
-			matched = &existing
-			break
-		}
+	if existing, err := s.repo.GetUserByExternalSubject(ctx, "oidc", userinfo.Sub); err == nil {
+		matched = &existing
 	}
 
 	if matched == nil {
 		if !cfg.AutoCreateUsers {
-			redirectOIDCError(w, r, "Aucun compte FlexyCloud ne correspond à « "+candidates[0]+" ». Demandez à l'administrateur de le créer ou d'activer le provisionnement automatique.")
+			redirectOIDCError(w, r, "Aucun compte SSO associé à cet utilisateur. Demandez à l'administrateur d'activer le provisionnement automatique.")
+			return
+		}
+		var chosenUsername string
+		for _, cand := range candidates {
+			if _, err := s.repo.GetUserByUsername(ctx, cand); errors.Is(err, db.ErrNotFound) {
+				chosenUsername = cand
+				break
+			}
+		}
+		if chosenUsername == "" {
+			base := candidates[0]
+			if len(base) > 25 {
+				base = base[:25]
+			}
+			for i := 0; i < 5; i++ {
+				sfx, _ := randomB64URL(4)
+				sfx = strings.ToLower(oidcCleanRe.ReplaceAllString(sfx, ""))
+				if len(sfx) > 6 {
+					sfx = sfx[:6]
+				}
+				cand := base + "_" + sfx
+				if _, err := s.repo.GetUserByUsername(ctx, cand); errors.Is(err, db.ErrNotFound) {
+					chosenUsername = cand
+					break
+				}
+			}
+		}
+		if chosenUsername == "" {
+			redirectOIDCError(w, r, "Impossible de déterminer un identifiant libre pour ce compte SSO.")
 			return
 		}
 		randPass, _ := randomB64URL(32)
@@ -413,12 +449,14 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			redirectOIDCError(w, r, "Création de compte impossible.")
 			return
 		}
+		sub := userinfo.Sub
 		newUser := db.User{
-			ID:           uuid.NewString(),
-			Username:     candidates[0],
-			PasswordHash: hash,
-			AuthProvider: "oidc",
-			Role:         "user",
+			ID:              uuid.NewString(),
+			Username:        chosenUsername,
+			PasswordHash:    hash,
+			AuthProvider:    "oidc",
+			ExternalSubject: &sub,
+			Role:            "user",
 		}
 		if err := s.repo.CreateUser(ctx, newUser); err != nil {
 			redirectOIDCError(w, r, "Provisionnement du compte impossible.")

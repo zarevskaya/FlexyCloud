@@ -31,7 +31,7 @@ Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab
 - **Lecteur réseau WebDAV à la demande** : désactivé par défaut pour ne rien exposer inutilement ; activez-le quand vous en avez besoin pour monter votre cloud comme un disque sur Windows, macOS, Linux ou `rclone`, avec des mots de passe d’application dédiés compatibles avec la 2FA.
 - **Stockages externes & synchronisations** : connectez vos buckets **S3** (RustFS, MinIO, Garage, Cloudflare R2…), serveurs **SSH/SFTP** ou **WebDAV** distants, et programmez des synchronisations unidirectionnelles ou bidirectionnelles chiffrées.
 - **Antivirus ClamAV (optionnel)** : analysez les fichiers déposés grâce au service ClamAV intégré au `docker-compose.yml` (profil `antivirus`, désactivé par défaut pour préserver votre RAM).
-- **Sauvegardes chiffrées (`.fcbackup`)** : exportez et restaurez en un clic la configuration de votre instance (comptes, réglages, montages, tâches de synchronisation) dans un fichier `.fcbackup` chiffré par mot de passe, en plus de la sauvegarde de la base de données.
+- **Sauvegardes chiffrées (`.fcbackup`)** : exportez et restaurez en un clic la configuration de votre instance (comptes, réglages, montages externes S3 / SFTP / WebDAV et instantané SQLite) dans un fichier `.fcbackup` chiffré par mot de passe, en plus de la sauvegarde de la base de données.
 - **Personnalisation & application mobile** : adaptez l’apparence (thèmes, fonds d’écran, animations) et installez FlexyCloud sur smartphone ou ordinateur comme une application (**PWA**).
 
 ---

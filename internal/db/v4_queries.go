@@ -144,6 +144,44 @@ func (r *SQLiteRepo) ListAllActiveFiles(ctx context.Context) ([]FileRecord, erro
 	return out, rows.Err()
 }
 
+func (r *SQLiteRepo) ListUserMediaFiles(ctx context.Context, userID, kind string) ([]FileRecord, error) {
+	var query string
+	switch kind {
+	case "image":
+		query = `SELECT id, user_id, folder_id, storage_key, name, size, mime_type, sha256, created_at
+		         FROM files
+		         WHERE user_id = ? AND deleted_at IS NULL
+		           AND mime_type LIKE 'image/%' AND mime_type != 'image/svg+xml'
+		         ORDER BY created_at DESC`
+	case "video":
+		query = `SELECT id, user_id, folder_id, storage_key, name, size, mime_type, sha256, created_at
+		         FROM files
+		         WHERE user_id = ? AND deleted_at IS NULL
+		           AND mime_type LIKE 'video/%'
+		         ORDER BY created_at DESC`
+	default:
+		query = `SELECT id, user_id, folder_id, storage_key, name, size, mime_type, sha256, created_at
+		         FROM files
+		         WHERE user_id = ? AND deleted_at IS NULL
+		           AND ((mime_type LIKE 'image/%' AND mime_type != 'image/svg+xml') OR mime_type LIKE 'video/%')
+		         ORDER BY created_at DESC`
+	}
+	rows, err := r.db.QueryContext(ctx, query, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []FileRecord{}
+	for rows.Next() {
+		var f FileRecord
+		if err := rows.Scan(&f.ID, &f.UserID, &f.FolderID, &f.StorageKey, &f.Name, &f.Size, &f.MimeType, &f.SHA256, &f.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 /* ---------- Journal d'activité / Audit ---------- */
 
 func (r *SQLiteRepo) RecordAudit(ctx context.Context, e AuditEntry) error {

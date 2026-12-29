@@ -7,6 +7,5 @@ cloud
 *.db-wal
 *.db-shm
 GEMINI.md
-*_test.go
 *.log
 .DS_Store
