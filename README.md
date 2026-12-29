@@ -25,11 +25,11 @@ Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab
 
 ## Ce que FlexyCloud permet de faire
 
-- **Drive & gestion de fichiers** : envoyez des fichiers volumineux ou des dossiers entiers par glisser-déposer, parcourez vos photos avec miniatures, organisez avec des tags et favoris, retrouvez d’anciennes versions d’un fichier, restaurez depuis la corbeille ou téléchargez un dossier complet en ZIP à la volée.
+- **Drive & gestion de fichiers** : envoyez des fichiers volumineux ou des dossiers entiers par glisser-déposer, parcourez vos **photos et vidéos** avec miniatures automatiques, organisez avec des tags et favoris, retrouvez d’anciennes versions d’un fichier, restaurez depuis la corbeille ou téléchargez un dossier complet en ZIP à la volée.
 - **Éditeur de texte intégré** : modifiez directement vos notes Markdown, fichiers texte, JSON, YAML ou scripts depuis l’interface web, sans avoir à les télécharger puis les renvoyer.
 - **Partages publics maîtrisés** : créez des liens de partage pour un fichier ou un dossier complet, avec la possibilité d’ajouter un **mot de passe**, une **date d’expiration** et une **limite de téléchargements**.
 - **Lecteur réseau WebDAV à la demande** : désactivé par défaut pour ne rien exposer inutilement ; activez-le quand vous en avez besoin pour monter votre cloud comme un disque sur Windows, macOS, Linux ou `rclone`, avec des mots de passe d’application dédiés compatibles avec la 2FA.
-- **Stockages externes & synchronisations** : connectez vos buckets **S3** (RustFS, MinIO, Garage, Cloudflare R2…), serveurs **SSH/SFTP** ou **WebDAV** distants, et programmez des synchronisations unidirectionnelles ou bidirectionnelles chiffrées.
+- **Stockages externes & synchronisations** : connectez vos buckets **S3** (RustFS, MinIO, Garage, Cloudflare R2…), serveurs **SSH/SFTP** ou **WebDAV** distants, programmez des synchronisations chiffrées (avec mode simulation `dry-run` et protection anti-suppression) et parcourez directement vos fichiers synchronisés déchiffrés.
 - **Antivirus ClamAV (optionnel)** : analysez les fichiers déposés grâce au service ClamAV intégré au `docker-compose.yml` (profil `antivirus`, désactivé par défaut pour préserver votre RAM).
 - **Sauvegardes chiffrées (`.fcbackup`)** : exportez et restaurez en un clic la configuration de votre instance (comptes, réglages, montages externes S3 / SFTP / WebDAV et instantané SQLite) dans un fichier `.fcbackup` chiffré par mot de passe, en plus de la sauvegarde de la base de données.
 - **Personnalisation & application mobile** : adaptez l’apparence (thèmes, fonds d’écran, animations) et installez FlexyCloud sur smartphone ou ordinateur comme une application (**PWA**).
@@ -38,7 +38,7 @@ Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab
 
 ## Sécurité pensée pour le quotidien
 
-- **Accès protégé** : double authentification (**2FA TOTP**), mots de passe d’application séparés pour WebDAV, verrouillage automatique après inactivité et suivi des connexions.
+- **Accès protégé** : double authentification (**2FA TOTP**), connexion **SSO / OIDC** (Authentik, Authelia…), mots de passe d’application séparés pour WebDAV, verrouillage automatique après inactivité et suivi des connexions.
 - **Secrets chiffrés au repos** : les identifiants de vos stockages externes (S3, SFTP, WebDAV), vos clés 2FA et vos sauvegardes `.fcbackup` sont chiffrés ; les mots de passe des liens de partage sont protégés contre les attaques par force brute.
 - **Conteneur isolé** : FlexyCloud s’exécute sans privilèges administrateur, avec système de fichiers en lecture seule et capacités système supprimées, pour limiter l’impact en cas d’incident.
 - **HTTPS prêt à l’emploi** : indiquez simplement votre nom de domaine pour activer automatiquement les cookies sécurisés et le chiffrement strict côté navigateur (HSTS).
