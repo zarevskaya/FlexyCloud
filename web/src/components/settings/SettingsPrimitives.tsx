@@ -193,6 +193,7 @@ export interface SettingsSliderProps {
   step?: number;
   unit?: string;
   description?: string;
+  disabled?: boolean;
   onChange: (value: number) => void;
 }
 
@@ -204,11 +205,16 @@ export function SettingsSlider({
   step = 1,
   unit = '',
   description,
+  disabled = false,
   onChange,
 }: SettingsSliderProps) {
   const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
   return (
-    <div className="rounded-xl border border-slate-800/75 bg-slate-950/45 p-3.5">
+    <div
+      className={`rounded-xl border border-slate-800/75 bg-slate-950/45 p-3.5 transition ${
+        disabled ? 'opacity-50' : ''
+      }`}
+    >
       <div className="mb-2 flex items-center justify-between gap-2 text-xs">
         <span className="font-medium text-slate-200">{label}</span>
         <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-400">
@@ -222,8 +228,9 @@ export function SettingsSlider({
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-800 accent-sky-500"
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-800 accent-sky-500 disabled:cursor-not-allowed"
         style={{
           background: `linear-gradient(to right, var(--color-sky-500) 0%, var(--color-sky-500) ${pct}%, var(--color-slate-800) ${pct}%, var(--color-slate-800) 100%)`,
         }}

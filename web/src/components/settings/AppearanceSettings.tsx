@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Folder,
   Image as ImageIcon,
   Monitor,
   Moon,
@@ -16,13 +17,13 @@ import { api, UserPreferences } from '../../api/client';
 import {
   AMBIANCE_OPTIONS,
   ANIMATION_OPTIONS,
+  CUSTOM_SURFACE_TINTS,
   DEFAULT_PREFS,
   FOLDER_COLOR_OPTIONS,
   getMotionMode,
   MotionMode,
   PROGRESS_OPTIONS,
   setMotionMode,
-  SURFACE_TINT_OPTIONS,
 } from '../../utils/theme';
 import {
   ConfirmDialog,
@@ -42,7 +43,7 @@ interface AppearanceSettingsProps {
 }
 
 export const THEMES: Array<{
-  id: UserPreferences['theme'];
+  id: 'dark' | 'light' | 'system';
   label: string;
   desc: string;
   previewBg: string;
@@ -53,25 +54,16 @@ export const THEMES: Array<{
   {
     id: 'dark',
     label: 'Sombre',
-    desc: 'Ardoise équilibrée',
+    desc: 'Palette sombre personnalisable',
     previewBg: '#020617',
     previewCard: '#0f172a',
     previewLine: '#334155',
     icon: Moon,
   },
   {
-    id: 'midnight',
-    label: 'Minuit',
-    desc: 'Noir profond OLED',
-    previewBg: '#03050a',
-    previewCard: '#0a0f1c',
-    previewLine: '#1e293b',
-    icon: Sparkles,
-  },
-  {
     id: 'light',
     label: 'Clair',
-    desc: 'Lumineux de jour',
+    desc: 'Interface lumineuse de jour',
     previewBg: '#f1f5f9',
     previewCard: '#ffffff',
     previewLine: '#cbd5e1',
@@ -230,12 +222,6 @@ export function AppearanceSettings({
       accent: DEFAULT_PREFS.accent,
       folderColor: DEFAULT_PREFS.folderColor,
       surfaceTint: DEFAULT_PREFS.surfaceTint,
-      density: DEFAULT_PREFS.density,
-      defaultView: DEFAULT_PREFS.defaultView,
-      filesLayout: DEFAULT_PREFS.filesLayout,
-      filesClickBehavior: DEFAULT_PREFS.filesClickBehavior,
-      showPreviews: DEFAULT_PREFS.showPreviews,
-      startTab: DEFAULT_PREFS.startTab,
       background: DEFAULT_PREFS.background,
       animation: DEFAULT_PREFS.animation,
       cardOpacity: DEFAULT_PREFS.cardOpacity,
@@ -310,16 +296,17 @@ export function AppearanceSettings({
       <SettingsCard
         icon={<Palette className="h-4 w-4" />}
         title="Thème & Couleurs"
-        description="Choisissez votre mode d’affichage, votre ambiance sombre et vos couleurs d’accent."
+        description="Mode d’affichage, palette sombre, couleur d’accent, surfaces des panneaux et dossiers."
       >
         <div className="space-y-5">
           {/* Sélecteur de mode visuel */}
           <div>
             <div className="mb-2.5 text-xs font-medium text-slate-300">Mode d&apos;affichage</div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {THEMES.map((t) => {
                 const Icon = t.icon;
-                const active = prefs.theme === t.id;
+                const active =
+                  prefs.theme === t.id || (t.id === 'dark' && prefs.theme === 'midnight');
                 return (
                   <button
                     key={t.id}
@@ -362,25 +349,28 @@ export function AppearanceSettings({
             </div>
           </div>
 
-          {/* Ambiance sombre */}
-          <div>
-            <div className="mb-2.5 text-xs font-medium text-slate-300">
-              Ambiance sombre{' '}
-              <span className="font-normal text-slate-500">
-                (appliquée en mode Sombre ou Automatique la nuit)
+          {/* Palette sombre */}
+          <div className={prefs.theme === 'light' ? 'opacity-65 transition' : ''}>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
+              <span>Palette sombre</span>
+              <span className="text-[11px] font-normal text-slate-500">
+                {prefs.theme === 'light'
+                  ? 'Cliquer sur une palette bascule en mode Sombre'
+                  : 'Nuance globale du fond et des bordures en mode sombre'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {AMBIANCE_OPTIONS.map((amb) => {
-                const active =
-                  (prefs.ambiance || 'graphite') === amb.id && prefs.theme !== 'midnight';
+                const effectiveAmbiance =
+                  prefs.theme === 'midnight' ? 'noir' : prefs.ambiance || 'graphite';
+                const active = prefs.theme !== 'light' && effectiveAmbiance === amb.id;
                 return (
                   <button
                     key={amb.id}
                     type="button"
                     onClick={() =>
                       updatePref(
-                        prefs.theme === 'midnight'
+                        prefs.theme === 'midnight' || prefs.theme === 'light'
                           ? { theme: 'dark', ambiance: amb.id }
                           : { ambiance: amb.id },
                       )
@@ -414,8 +404,13 @@ export function AppearanceSettings({
           </div>
 
           {/* Pastilles d'accent */}
-          <div>
-            <div className="mb-2.5 text-xs font-medium text-slate-300">Couleur d&apos;accent</div>
+          <div className="border-t border-slate-800/70 pt-5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
+              <span>Couleur d&apos;accent</span>
+              <span className="text-[11px] font-normal text-slate-500">
+                Boutons actifs, liens, sélections et jauges
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
               {ACCENTS.map((a) => {
                 const active = prefs.accent === a.id;
@@ -443,12 +438,96 @@ export function AppearanceSettings({
             </div>
           </div>
 
+          {/* Surface des panneaux */}
+          <div className="border-t border-slate-800/70 pt-5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
+              <span>Surface des panneaux</span>
+              <span className="text-[11px] font-normal text-slate-500">
+                Teinte de fond des cartes, barres latérales et explorateur
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    id: 'default',
+                    label: 'Neutre',
+                    desc: 'Suit fidèlement votre palette sombre ou claire.',
+                    bg: 'var(--color-slate-900)',
+                    border: 'var(--color-slate-700)',
+                  },
+                  {
+                    id: 'accent',
+                    label: 'Assortie à l’accent',
+                    desc: 'Infuse subtilement votre couleur d’accent dans les panneaux.',
+                    bg: 'color-mix(in srgb, var(--color-sky-500) 22%, var(--color-slate-900))',
+                    border: 'color-mix(in srgb, var(--color-sky-400) 45%, var(--color-slate-800))',
+                  },
+                ] as const
+              ).map((mode) => {
+                const active = (prefs.surfaceTint || 'default') === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => updatePref({ surfaceTint: mode.id })}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
+                      active
+                        ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
+                        : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-7 w-9 shrink-0 rounded-lg border"
+                        style={{ backgroundColor: mode.bg, borderColor: mode.border }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-white">{mode.label}</div>
+                        <div className="truncate text-[10px] text-slate-400">{mode.desc}</div>
+                      </div>
+                    </div>
+                    {active && <Check className="h-4 w-4 shrink-0 text-sky-400" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-slate-500">Ou teinte fixe :</span>
+              {CUSTOM_SURFACE_TINTS.map((t) => {
+                const active = prefs.surfaceTint === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => updatePref({ surfaceTint: t.id })}
+                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? 'border-sky-500 bg-sky-500/10 text-white ring-1 ring-sky-500/40'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <span
+                      className="flex h-3.5 w-5 items-center justify-center rounded-sm border"
+                      style={{ backgroundColor: t.swatch, borderColor: t.border }}
+                    >
+                      {active && <Check className="h-2.5 w-2.5 text-white" />}
+                    </span>
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Couleur globale des dossiers */}
-          <div>
-            <div className="mb-2.5 text-xs font-medium text-slate-300">
-              Couleur des dossiers{' '}
-              <span className="font-normal text-slate-500">
-                (personnalisable aussi individuellement sur chaque dossier)
+          <div className="border-t border-slate-800/70 pt-5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
+              <span>Couleur des dossiers</span>
+              <span className="text-[11px] font-normal text-slate-500">
+                Personnalisable aussi individuellement sur chaque dossier
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -461,13 +540,15 @@ export function AppearanceSettings({
                     : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <span
-                  className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
-                  style={{ backgroundColor: 'var(--color-sky-500)' }}
-                >
-                  {prefs.folderColor === 'accent' && <Check className="h-2.5 w-2.5 text-white" />}
-                </span>
+                <Folder
+                  className="h-4 w-4 shrink-0"
+                  style={{
+                    color: 'var(--color-sky-400)',
+                    fill: 'color-mix(in srgb, var(--color-sky-500) 24%, transparent)',
+                  }}
+                />
                 <span>Assortie à l&apos;accent</span>
+                {prefs.folderColor === 'accent' && <Check className="h-3 w-3 text-sky-400" />}
               </button>
 
               {FOLDER_COLOR_OPTIONS.map((c) => {
@@ -483,13 +564,12 @@ export function AppearanceSettings({
                         : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                     }`}
                   >
-                    <span
-                      className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
-                      style={{ backgroundColor: c.stroke }}
-                    >
-                      {active && <Check className="h-2.5 w-2.5 text-slate-950" />}
-                    </span>
+                    <Folder
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: c.stroke, fill: c.fill }}
+                    />
                     <span>{c.label}</span>
+                    {active && <Check className="h-3 w-3 text-sky-400" />}
                   </button>
                 );
               })}
@@ -498,68 +578,71 @@ export function AppearanceSettings({
         </div>
       </SettingsCard>
 
-      {/* Carte 2 : Fond d'écran & Transparence */}
+      {/* Carte 2 : Arrière-plan & Transparence */}
       <SettingsCard
         icon={<ImageIcon className="h-4 w-4" />}
-        title="Fond d’écran & Surfaces"
-        description="Choisissez une ambiance, importez votre propre image (JPEG, PNG, WebP · 10 Mo max) et ajustez la transparence."
+        title="Arrière-plan & Transparence"
+        description="Choisissez un motif ou importez votre propre image (JPEG, PNG, WebP · 10 Mo max) et ajustez la transparence."
       >
         <div className="space-y-5">
-          {/* Choix d'ambiance */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-            {BACKGROUNDS.map((bg) => {
-              const active = prefs.background === bg.id;
-              return (
-                <button
-                  key={bg.id}
-                  type="button"
-                  onClick={() => updatePref({ background: bg.id })}
-                  className={`flex flex-col gap-1.5 rounded-xl border p-2 text-left transition ${
-                    active
-                      ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                  }`}
-                >
-                  <div
-                    className="h-11 w-full rounded-lg border border-slate-800 bg-slate-950"
-                    style={{
-                      backgroundImage: bg.preview,
-                      backgroundSize: bg.size,
-                    }}
-                  />
-                  <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-slate-200">
-                    <span>{bg.label}</span>
-                    {active && <Check className="h-3.5 w-3.5 text-sky-400" />}
-                  </div>
-                </button>
-              );
-            })}
+          {/* Choix de motif d'arrière-plan */}
+          <div>
+            <div className="mb-2.5 text-xs font-medium text-slate-300">Motif d&apos;arrière-plan</div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              {BACKGROUNDS.map((bg) => {
+                const active = prefs.background === bg.id;
+                return (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => updatePref({ background: bg.id })}
+                    className={`flex flex-col gap-1.5 rounded-xl border p-2 text-left transition ${
+                      active
+                        ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
+                        : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                    }`}
+                  >
+                    <div
+                      className="h-11 w-full rounded-lg border border-slate-800 bg-slate-950"
+                      style={{
+                        backgroundImage: bg.preview,
+                        backgroundSize: bg.size,
+                      }}
+                    />
+                    <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-slate-200">
+                      <span>{bg.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 text-sky-400" />}
+                    </div>
+                  </button>
+                );
+              })}
 
-            <button
-              type="button"
-              onClick={() => {
-                if (prefs.hasWallpaper) {
-                  updatePref({ background: 'custom' });
-                } else {
-                  wpInputRef.current?.click();
-                }
-              }}
-              className={`flex flex-col gap-1.5 rounded-xl border p-2 text-left transition ${
-                prefs.background === 'custom' && prefs.hasWallpaper
-                  ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
-                  : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-              }`}
-            >
-              <div className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-950 text-slate-400">
-                <ImageIcon className="h-4 w-4" />
-              </div>
-              <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-slate-200">
-                <span>Image perso</span>
-                {prefs.background === 'custom' && prefs.hasWallpaper && (
-                  <Check className="h-3.5 w-3.5 text-sky-400" />
-                )}
-              </div>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (prefs.hasWallpaper) {
+                    updatePref({ background: 'custom' });
+                  } else {
+                    wpInputRef.current?.click();
+                  }
+                }}
+                className={`flex flex-col gap-1.5 rounded-xl border p-2 text-left transition ${
+                  prefs.background === 'custom' && prefs.hasWallpaper
+                    ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
+                    : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-950 text-slate-400">
+                  <ImageIcon className="h-4 w-4" />
+                </div>
+                <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-slate-200">
+                  <span>Image perso</span>
+                  {prefs.background === 'custom' && prefs.hasWallpaper && (
+                    <Check className="h-3.5 w-3.5 text-sky-400" />
+                  )}
+                </div>
+              </button>
+            </div>
           </div>
 
           {/* Actions image perso */}
@@ -603,43 +686,8 @@ export function AppearanceSettings({
             )}
           </div>
 
-          {/* Teinte des panneaux */}
-          <div>
-            <div className="mb-2.5 text-xs font-medium text-slate-300">
-              Couleur de fond des panneaux{' '}
-              <span className="font-normal text-slate-500">
-                (zone des dossiers, fichiers et cartes)
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {SURFACE_TINT_OPTIONS.map((t) => {
-                const active = (prefs.surfaceTint || 'default') === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => updatePref({ surfaceTint: t.id })}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                      active
-                        ? 'border-sky-500 bg-sky-500/10 text-white ring-1 ring-sky-500/40'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span
-                      className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/20"
-                      style={{ backgroundColor: t.swatch }}
-                    >
-                      {active && <Check className="h-2.5 w-2.5 text-white" />}
-                    </span>
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Sliders Opacité, Assombrissement & Flou */}
-          <div className="grid gap-3.5 sm:grid-cols-3">
+          <div className="grid gap-3.5 border-t border-slate-800/70 pt-5 sm:grid-cols-3">
             <SettingsSlider
               label="Opacité des panneaux"
               value={prefs.cardOpacity}
@@ -647,31 +695,44 @@ export function AppearanceSettings({
               max={100}
               step={2}
               unit="%"
+              description="Effet verre dépoli laissant voir le fond."
               onChange={(v) => updatePref({ cardOpacity: v }, false)}
             />
             <SettingsSlider
-              label="Assombrissement du fond"
+              label="Assombrissement de l’image"
               value={prefs.bgDim ?? 40}
               min={0}
               max={80}
               step={5}
               unit="%"
+              disabled={!(prefs.background === 'custom' && prefs.hasWallpaper)}
+              description={
+                prefs.background === 'custom' && prefs.hasWallpaper
+                  ? 'Voile sombre pour préserver la lisibilité.'
+                  : 'Actif avec une image perso.'
+              }
               onChange={(v) => updatePref({ bgDim: v }, false)}
             />
             <SettingsSlider
-              label="Flou de l’image de fond"
+              label="Flou de l’image"
               value={prefs.bgBlur}
               min={0}
               max={24}
               step={1}
               unit=" px"
+              disabled={!(prefs.background === 'custom' && prefs.hasWallpaper)}
+              description={
+                prefs.background === 'custom' && prefs.hasWallpaper
+                  ? 'Adoucit les détails derrière les panneaux.'
+                  : 'Actif avec une image perso.'
+              }
               onChange={(v) => updatePref({ bgBlur: v }, false)}
             />
           </div>
 
           <SettingsRow
-            title="Halos de lumière (interface & icônes)"
-            description="Reflets subtils autour des cartes, panneaux et icônes. Indépendant des halos de la page de connexion."
+            title="Halos de lumière (interface & panneaux)"
+            description="Ombres et reflets subtils autour des cartes et panneaux. Indépendant de la page de connexion."
             control={
               <SettingsSwitch
                 ariaLabel="Halos de lumière interface"
@@ -820,7 +881,7 @@ export function AppearanceSettings({
       <ConfirmDialog
         open={confirmReset}
         title="Réinitialiser l’apparence ?"
-        description="Tous vos réglages de thème, couleurs, transparence, animations et ergonomie seront remis à leurs valeurs par défaut."
+        description="Tous vos réglages de thème, couleurs, surfaces, fond d’écran, transparence et animations seront remis à leurs valeurs par défaut (vos réglages de l’onglet Général sont conservés)."
         confirmLabel="Réinitialiser"
         tone="warning"
         busy={resetting}

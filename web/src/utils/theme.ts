@@ -88,16 +88,26 @@ export const SURFACE_TINT_OPTIONS: Array<{
   id: SurfaceTint;
   label: string;
   swatch: string;
+  border: string;
 }> = [
-  { id: 'default', label: 'Neutre', swatch: '#0f172a' },
-  { id: 'accent', label: 'Assortie accent', swatch: 'var(--color-sky-500)' },
-  { id: 'navy', label: 'Bleu nuit', swatch: '#0c2340' },
-  { id: 'indigo', label: 'Indigo', swatch: '#1e1b4b' },
-  { id: 'emerald', label: 'Émeraude', swatch: '#06332a' },
-  { id: 'amber', label: 'Ambre chaud', swatch: '#35220a' },
-  { id: 'rose', label: 'Bordeaux', swatch: '#381220' },
-  { id: 'carbon', label: 'Carbone', swatch: '#09090b' },
+  { id: 'default', label: 'Neutre', swatch: 'var(--color-slate-900)', border: 'var(--color-slate-700)' },
+  {
+    id: 'accent',
+    label: 'Assortie à l’accent',
+    swatch: 'color-mix(in srgb, var(--color-sky-500) 24%, var(--color-slate-900))',
+    border: 'color-mix(in srgb, var(--color-sky-400) 45%, var(--color-slate-800))',
+  },
+  { id: 'navy', label: 'Bleu nuit', swatch: '#0c2340', border: '#1b3d66' },
+  { id: 'indigo', label: 'Indigo', swatch: '#1b1846', border: '#332e73' },
+  { id: 'emerald', label: 'Émeraude', swatch: '#072d25', border: '#125244' },
+  { id: 'amber', label: 'Ambre chaud', swatch: '#2e1e0a', border: '#593b14' },
+  { id: 'rose', label: 'Bordeaux', swatch: '#32111d', border: '#5e2036' },
+  { id: 'carbon', label: 'Carbone', swatch: '#090a0d', border: '#20232b' },
 ];
+
+export const CUSTOM_SURFACE_TINTS = SURFACE_TINT_OPTIONS.filter(
+  (t) => t.id !== 'default' && t.id !== 'accent' && t.id !== 'carbon',
+);
 
 export const ANIMATION_OPTIONS: Array<{
   id: AnimationPreset;

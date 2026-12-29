@@ -236,7 +236,7 @@ export function BrandingSettings({
           <div className="grid gap-3.5 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300">
-                Ambiance connexion
+                Motif de fond
               </label>
               <select
                 value={loginBackground}
@@ -254,7 +254,7 @@ export function BrandingSettings({
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300">
-                Animation connexion
+                Animation de fond
               </label>
               <select
                 value={loginAnimation}
@@ -271,7 +271,7 @@ export function BrandingSettings({
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300">
-                Accent connexion
+                Couleur d&apos;accent
               </label>
               <select
                 value={loginAccent}
