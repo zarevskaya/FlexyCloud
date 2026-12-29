@@ -736,3 +736,24 @@ export interface SyncRun {
   startedAt: number;
   finishedAt: number | null;
 }
+
+export interface SyncBrowseFolder {
+  name: string;
+  path: string;
+  fileCount: number;
+}
+
+export interface SyncBrowseFile {
+  name: string;
+  path: string;
+  size: number;
+  modTime: number;
+  mimeType: string;
+}
+
+export interface SyncBrowseResponse {
+  path: string;
+  folders: SyncBrowseFolder[];
+  files: SyncBrowseFile[];
+  totalFiles: number;
+}

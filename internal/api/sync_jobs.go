@@ -6,7 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
+	"path"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -914,4 +918,365 @@ func (s *Server) handleListSyncJobRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
+}
+
+func estimatePlainSize(encryptMode string, remoteSize int64) int64 {
+	if encryptMode != "content" && encryptMode != "full" {
+		return remoteSize
+	}
+	// Format FXC1 : header 16 o + par bloc de 64 Kio : 4 o longueur + 16 o tag GCM = 20 o
+	const header = int64(16)
+	const chunkOverhead = int64(20)
+	const encChunk = int64(64*1024) + chunkOverhead
+	if remoteSize <= header+chunkOverhead {
+		return 0
+	}
+	body := remoteSize - header
+	fullChunks := body / encChunk
+	rem := body % encChunk
+	plain := fullChunks * int64(64*1024)
+	if rem > chunkOverhead {
+		plain += rem - chunkOverhead
+	}
+	return plain
+}
+
+type syncBrowseFolder struct {
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	FileCount int    `json:"fileCount"`
+}
+
+type syncBrowseFile struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	ModTime  int64  `json:"modTime"`
+	MimeType string `json:"mimeType"`
+}
+
+func (s *Server) handleBrowseSyncJob(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	id := r.PathValue("id")
+	job, err := s.repo.GetSyncJob(ctx, id)
+	if err != nil || job.UserID != u.ID {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "synchronisation introuvable"})
+		return
+	}
+	encKey, err := s.decryptSyncJobKey(job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	target, _, err := s.openSyncTarget(ctx, u, job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	defer target.Close()
+
+	rawRemote, err := target.ListRecursive(ctx, job.TargetPath)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": fmt.Sprintf("lecture distante impossible : %v", err)})
+		return
+	}
+
+	curPath := normalizeTargetPath(r.URL.Query().Get("path"))
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+
+	folderCounts := map[string]int{}
+	files := []syncBrowseFile{}
+	totalFiles := 0
+
+	for _, re := range rawRemote {
+		plainRel, ok, err := syncengine.DecodeRemotePath(job.EncryptMode, encKey, re.RelPath)
+		if err != nil || !ok {
+			continue
+		}
+		plainRel = strings.Trim(plainRel, "/")
+		if plainRel == "" {
+			continue
+		}
+		totalFiles++
+		plainSize := estimatePlainSize(job.EncryptMode, re.Size)
+		mt := mime.TypeByExtension(path.Ext(plainRel))
+		if mt == "" {
+			mt = "application/octet-stream"
+		}
+
+		if query != "" {
+			if strings.Contains(strings.ToLower(plainRel), query) {
+				files = append(files, syncBrowseFile{
+					Name:     path.Base(plainRel),
+					Path:     plainRel,
+					Size:     plainSize,
+					ModTime:  re.ModTime,
+					MimeType: mt,
+				})
+			}
+			continue
+		}
+
+		// Filtrage par dossier courant
+		relUnderCur := plainRel
+		if curPath != "" {
+			if !strings.HasPrefix(plainRel, curPath+"/") {
+				continue
+			}
+			relUnderCur = strings.TrimPrefix(plainRel, curPath+"/")
+		}
+		if slash := strings.IndexByte(relUnderCur, '/'); slash >= 0 {
+			subName := relUnderCur[:slash]
+			folderCounts[subName]++
+		} else {
+			files = append(files, syncBrowseFile{
+				Name:     relUnderCur,
+				Path:     plainRel,
+				Size:     plainSize,
+				ModTime:  re.ModTime,
+				MimeType: mt,
+			})
+		}
+	}
+
+	folders := make([]syncBrowseFolder, 0, len(folderCounts))
+	for name, cnt := range folderCounts {
+		fp := name
+		if curPath != "" {
+			fp = curPath + "/" + name
+		}
+		folders = append(folders, syncBrowseFolder{
+			Name:      name,
+			Path:      fp,
+			FileCount: cnt,
+		})
+	}
+	sort.Slice(folders, func(i, j int) bool {
+		return strings.ToLower(folders[i].Name) < strings.ToLower(folders[j].Name)
+	})
+	sort.Slice(files, func(i, j int) bool {
+		return strings.ToLower(files[i].Name) < strings.ToLower(files[j].Name)
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":       curPath,
+		"folders":    folders,
+		"files":      files,
+		"totalFiles": totalFiles,
+	})
+}
+
+func (s *Server) handleDownloadSyncJobFile(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	ctx := r.Context()
+	id := r.PathValue("id")
+	job, err := s.repo.GetSyncJob(ctx, id)
+	if err != nil || job.UserID != u.ID {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "synchronisation introuvable"})
+		return
+	}
+	relPath := normalizeTargetPath(r.URL.Query().Get("path"))
+	if relPath == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "chemin de fichier manquant"})
+		return
+	}
+	encKey, err := s.decryptSyncJobKey(job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	remoteRel, err := syncengine.EncodeRemotePath(job.EncryptMode, encKey, relPath)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	target, _, err := s.openSyncTarget(ctx, u, job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	defer target.Close()
+
+	rc, err := target.Get(ctx, job.TargetPath, remoteRel)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "fichier introuvable sur la cible"})
+		return
+	}
+	defer rc.Close()
+
+	var reader io.Reader = rc
+	if job.EncryptMode == "content" || job.EncryptMode == "full" {
+		dr, err := syncengine.NewDecryptReader(rc, encKey)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "déchiffrement impossible"})
+			return
+		}
+		reader = dr
+	}
+
+	fileName := path.Base(relPath)
+	mt := mime.TypeByExtension(path.Ext(fileName))
+	if mt == "" {
+		mt = "application/octet-stream"
+	}
+	inline := r.URL.Query().Get("inline") == "1"
+	safeInline := strings.HasPrefix(mt, "image/") ||
+		strings.HasPrefix(mt, "video/") ||
+		strings.HasPrefix(mt, "audio/") ||
+		strings.HasPrefix(mt, "text/") ||
+		mt == "application/pdf" ||
+		mt == "application/json"
+
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	if inline && safeInline && !strings.Contains(mt, "svg") && !strings.Contains(mt, "html") {
+		w.Header().Set("Content-Type", mt)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": fileName}))
+	} else {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fileName}))
+	}
+	_, _ = io.Copy(w, reader)
+}
+
+func (s *Server) handleRestoreSyncJobFiles(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+	id := r.PathValue("id")
+	job, err := s.repo.GetSyncJob(ctx, id)
+	if err != nil || job.UserID != u.ID {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "synchronisation introuvable"})
+		return
+	}
+
+	var body struct {
+		Paths          []string `json:"paths"`
+		TargetFolderID *string  `json:"targetFolderId"`
+		UseJobFolder   bool     `json:"useJobFolder"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "requête JSON invalide"})
+		return
+	}
+	if len(body.Paths) == 0 || len(body.Paths) > 50 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sélectionnez entre 1 et 50 fichiers à restaurer"})
+		return
+	}
+
+	rootFolderID := body.TargetFolderID
+	if body.UseJobFolder {
+		rootFolderID = job.LocalFolderID
+	} else if rootFolderID != nil && *rootFolderID != "" {
+		if _, err := s.repo.GetFolder(ctx, u.ID, *rootFolderID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dossier de destination introuvable"})
+			return
+		}
+	} else {
+		rootFolderID = nil
+	}
+
+	encKey, err := s.decryptSyncJobKey(job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	target, _, err := s.openSyncTarget(ctx, u, job)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	defer target.Close()
+
+	restored := 0
+	var errs []string
+	maxBytes := s.cfg.MaxUploadBytes
+	if maxBytes <= 0 {
+		maxBytes = 5 << 30
+	}
+
+	for _, rawP := range body.Paths {
+		relPath := normalizeTargetPath(rawP)
+		if relPath == "" {
+			continue
+		}
+		remoteRel, err := syncengine.EncodeRemotePath(job.EncryptMode, encKey, relPath)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s : %v", relPath, err))
+			continue
+		}
+		rc, err := target.Get(ctx, job.TargetPath, remoteRel)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s : introuvable", relPath))
+			continue
+		}
+		var reader io.Reader = rc
+		if job.EncryptMode == "content" || job.EncryptMode == "full" {
+			dr, derr := syncengine.NewDecryptReader(rc, encKey)
+			if derr != nil {
+				_ = rc.Close()
+				errs = append(errs, fmt.Sprintf("%s : déchiffrement impossible", relPath))
+				continue
+			}
+			reader = dr
+		}
+		storageKey := uuid.NewString()
+		putRes, perr := s.store.Put(ctx, storageKey, reader, maxBytes)
+		_ = rc.Close()
+		if perr != nil {
+			_ = s.store.Delete(context.Background(), storageKey)
+			errs = append(errs, fmt.Sprintf("%s : %v", relPath, perr))
+			continue
+		}
+
+		parentID := rootFolderID
+		dirPart := path.Dir(relPath)
+		fileName := path.Base(relPath)
+		if dirPart != "." && dirPart != "" && dirPart != "/" {
+			segs := strings.Split(dirPart, "/")
+			folder, ferr := s.repo.EnsureFolderPath(ctx, u.ID, rootFolderID, segs)
+			if ferr != nil {
+				_ = s.store.Delete(context.Background(), storageKey)
+				errs = append(errs, fmt.Sprintf("%s : %v", relPath, ferr))
+				continue
+			}
+			fid := folder.ID
+			parentID = &fid
+		}
+
+		mt := mime.TypeByExtension(path.Ext(fileName))
+		if mt == "" {
+			mt = "application/octet-stream"
+		}
+		rec := db.FileRecord{
+			ID:         uuid.NewString(),
+			UserID:     u.ID,
+			FolderID:   parentID,
+			StorageKey: storageKey,
+			Name:       fileName,
+			Size:       putRes.Size,
+			MimeType:   mt,
+			SHA256:     putRes.SHA256,
+			CreatedAt:  time.Now().Unix(),
+		}
+		if err := s.repo.CreateFile(ctx, rec); err != nil {
+			// Si un fichier du même nom existe déjà, on restaure sous un nom suffixé pour ne rien écraser
+			ext := path.Ext(fileName)
+			stem := strings.TrimSuffix(fileName, ext)
+			rec.Name = fmt.Sprintf("%s (restauré %s)%s", stem, time.Now().Format("15h04m05"), ext)
+			if err2 := s.repo.CreateFile(ctx, rec); err2 != nil {
+				_ = s.store.Delete(context.Background(), storageKey)
+				errs = append(errs, fmt.Sprintf("%s : %v", relPath, err2))
+				continue
+			}
+		}
+		restored++
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"restored": restored,
+		"errors":   errs,
+	})
 }

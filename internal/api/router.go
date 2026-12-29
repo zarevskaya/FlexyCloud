@@ -259,6 +259,9 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/v1/sync-jobs/{id}/run", s.requireAuth(http.HandlerFunc(s.handleRunSyncJob)))
 	s.mux.Handle("POST /api/v1/sync-jobs/{id}/dry-run", s.requireAuth(http.HandlerFunc(s.handleDryRunSyncJob)))
 	s.mux.Handle("POST /api/v1/sync-jobs/{id}/reset-state", s.requireAuth(http.HandlerFunc(s.handleResetSyncJobState)))
+	s.mux.Handle("GET /api/v1/sync-jobs/{id}/browse", s.requireAuth(http.HandlerFunc(s.handleBrowseSyncJob)))
+	s.mux.Handle("GET /api/v1/sync-jobs/{id}/download", s.requireAuth(http.HandlerFunc(s.handleDownloadSyncJobFile)))
+	s.mux.Handle("POST /api/v1/sync-jobs/{id}/restore", s.requireAuth(http.HandlerFunc(s.handleRestoreSyncJobFiles)))
 	s.mux.Handle("POST /api/v1/sync-jobs/{id}/cancel", s.requireAuth(http.HandlerFunc(s.handleCancelSyncJob)))
 	s.mux.Handle("GET /api/v1/sync-jobs/{id}/runs", s.requireAuth(http.HandlerFunc(s.handleListSyncJobRuns)))
 

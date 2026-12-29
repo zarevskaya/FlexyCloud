@@ -32,6 +32,7 @@ import type {
   SearchResponse,
   SessionView,
   ShareRecord,
+  SyncBrowseResponse,
   SyncDryRunResult,
   SyncJob,
   SyncJobInput,
@@ -1453,5 +1454,39 @@ export const api = {
 
   listSyncJobRuns(id: string): Promise<{ runs: SyncRun[] }> {
     return request<{ runs: SyncRun[] }>(`/api/v1/sync-jobs/${encodeURIComponent(id)}/runs`);
+  },
+
+  browseSyncJob(id: string, relPath = '', q = ''): Promise<SyncBrowseResponse> {
+    const params = new URLSearchParams();
+    if (relPath) params.set('path', relPath);
+    if (q) params.set('q', q);
+    const qs = params.toString();
+    return request<SyncBrowseResponse>(
+      `/api/v1/sync-jobs/${encodeURIComponent(id)}/browse${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  syncJobDownloadUrl(id: string, relPath: string, inline = false): string {
+    const params = new URLSearchParams({ path: relPath });
+    if (inline) params.set('inline', '1');
+    return `/api/v1/sync-jobs/${encodeURIComponent(id)}/download?${params.toString()}`;
+  },
+
+  restoreSyncJobFiles(
+    id: string,
+    paths: string[],
+    opts: { targetFolderId?: string | null; useJobFolder?: boolean } = {},
+  ): Promise<{ restored: number; errors?: string[] }> {
+    return request<{ restored: number; errors?: string[] }>(
+      `/api/v1/sync-jobs/${encodeURIComponent(id)}/restore`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          paths,
+          targetFolderId: opts.targetFolderId ?? null,
+          useJobFolder: opts.useJobFolder ?? false,
+        }),
+      },
+    );
   },
 };

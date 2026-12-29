@@ -48,6 +48,7 @@ import {
   WebDAVMountSummary,
 } from '../api/client';
 import { formatBytes } from '../utils/format';
+import { SyncVaultBrowserModal } from './SyncVaultBrowserModal';
 
 interface SyncViewProps {
   s3Mounts: S3MountSummary[];
@@ -214,6 +215,9 @@ export function SyncView({
   const [dryRunLoading, setDryRunLoading] = useState(false);
   const [dryRunResult, setDryRunResult] = useState<SyncDryRunResult | null>(null);
   const [dryRunFilter, setDryRunFilter] = useState<'all' | 'upload' | 'download' | 'delete' | 'conflict'>('all');
+
+  // Modale explorateur distant déchiffré
+  const [browseJob, setBrowseJob] = useState<SyncJob | null>(null);
 
   // Explorateur de dossier distant dans la modale d'édition
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -870,6 +874,19 @@ export function SyncView({
                         Lancer
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setBrowseJob(j)}
+                      title={
+                        j.encryptMode !== 'none'
+                          ? 'Explorer les fichiers déchiffrés à la volée'
+                          : 'Explorer les fichiers distants de cette synchro'
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/35 bg-violet-500/12 px-2.5 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-500/22"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 text-violet-300" />
+                      <span className="hidden sm:inline">Explorer</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDryRun(j)}
@@ -1713,6 +1730,17 @@ export function SyncView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modale Explorateur distant déchiffré */}
+      {browseJob && (
+        <SyncVaultBrowserModal
+          job={browseJob}
+          folderOptions={folderPaths}
+          onClose={() => setBrowseJob(null)}
+          onNotify={onNotify}
+          onApiError={onApiError}
+        />
       )}
 
       {/* Modale Historique avec journal détaillé par fichier */}

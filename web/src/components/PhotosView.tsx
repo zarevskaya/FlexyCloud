@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Film, Image as ImageIcon, Images, Play, RefreshCw } from 'lucide-react';
 import { api, FileRecord, PhotoItem } from '../api/client';
 import { formatBytes } from '../utils/format';
@@ -27,6 +27,94 @@ function monthKey(ts: number): string {
 function monthLabel(ts: number): string {
   const raw = MONTH_FORMAT.format(new Date(ts * 1000));
   return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+function formatVideoDuration(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  const total = Math.round(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Miniature vidéo paresseuse (charge une vraie image de la vidéo uniquement lorsqu'elle entre dans le viewport). */
+function VideoThumbTile({ item }: { item: PhotoItem }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [duration, setDuration] = useState('');
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || visible) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visible]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-900 via-slate-950 to-violet-950/40"
+    >
+      {visible && !failed && (
+        <video
+          src={`${api.previewUrl(item.id)}#t=0.5`}
+          muted
+          playsInline
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (d) setDuration(formatVideoDuration(d));
+          }}
+          onLoadedData={() => setReady(true)}
+          onError={() => setFailed(true)}
+          className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${
+            ready ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
+
+      {/* Fallback élégant si la vidéo n'est pas encore prête ou si le codec n'est pas décodable nativement */}
+      {!ready && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-violet-300">
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-violet-500/20 ring-1 ring-violet-400/30 transition group-hover:scale-110">
+            <Play className="h-5 w-5 fill-current" />
+          </div>
+          <span className="max-w-[85%] truncate px-2 text-[10px] text-slate-300">{item.name}</span>
+        </div>
+      )}
+
+      {/* Bouton lecture centré discret sur la vignette vidéo réelle */}
+      {ready && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/15 transition group-hover:bg-black/25">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-950/65 text-white ring-1 ring-white/25 backdrop-blur-xs transition group-hover:scale-110 group-hover:bg-sky-500/85 group-hover:text-slate-950">
+            <Play className="ml-0.5 h-4 w-4 fill-current" />
+          </div>
+        </div>
+      )}
+
+      <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-slate-950/80 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-violet-200 backdrop-blur-xs">
+        <Film className="h-2.5 w-2.5 text-violet-300" />
+        {duration || 'VIDÉO'}
+      </span>
+    </div>
+  );
 }
 
 export function PhotosView({ onPreview, onApiError }: PhotosViewProps) {
@@ -166,14 +254,7 @@ export function PhotosView({ onPreview, onApiError }: PhotosViewProps) {
                       className="group relative aspect-square overflow-hidden rounded-xl border border-slate-800/80 bg-slate-950/70 text-left transition hover:border-sky-500/50 focus:outline-none focus:ring-2 focus:ring-sky-500/50"
                     >
                       {isVideo ? (
-                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-slate-950 to-violet-950/40 text-violet-300">
-                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-violet-500/20 ring-1 ring-violet-400/30 transition group-hover:scale-110">
-                            <Play className="h-5 w-5 fill-current" />
-                          </div>
-                          <span className="max-w-[85%] truncate px-2 text-[10px] text-slate-300">
-                            {item.name}
-                          </span>
-                        </div>
+                        <VideoThumbTile item={item} />
                       ) : (
                         <img
                           src={api.thumbUrl(item.id)}
@@ -183,7 +264,7 @@ export function PhotosView({ onPreview, onApiError }: PhotosViewProps) {
                         />
                       )}
 
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent px-2 pb-1.5 pt-5 opacity-0 transition group-hover:opacity-100">
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent px-2 pt-5 pb-1.5 opacity-0 transition group-hover:opacity-100">
                         <div className="truncate text-[10px] font-medium text-white">
                           {item.name}
                         </div>
@@ -191,12 +272,6 @@ export function PhotosView({ onPreview, onApiError }: PhotosViewProps) {
                           {DAY_FORMAT.format(new Date(ts * 1000))}
                         </div>
                       </div>
-
-                      {isVideo && (
-                        <span className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-semibold text-violet-300">
-                          VIDÉO
-                        </span>
-                      )}
                     </button>
                   );
                 })}
