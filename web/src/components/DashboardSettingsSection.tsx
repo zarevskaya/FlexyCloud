@@ -129,7 +129,6 @@ export function DashboardSettingsSection({
   }
 
   const activeWidgetCount = [
-    dash.quickActions,
     dash.kpiFiles,
     dash.kpiFavorites,
     dash.kpiShares,
@@ -141,7 +140,7 @@ export function DashboardSettingsSection({
     dash.recentActivity,
     ...(isAdmin ? [dash.adminOverview] : []),
   ].filter(Boolean).length;
-  const totalWidgetCount = isAdmin ? 11 : 10;
+  const totalWidgetCount = isAdmin ? 10 : 9;
 
   return (
     <div className="space-y-5">

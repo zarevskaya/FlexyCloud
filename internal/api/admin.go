@@ -12,26 +12,6 @@ import (
 	"cloud/internal/db"
 )
 
-// nullableInt64 distingue un quota absent, explicitement null (illimité), ou défini (> 0).
-type nullableInt64 struct {
-	Set   bool
-	Value *int64
-}
-
-func (n *nullableInt64) UnmarshalJSON(data []byte) error {
-	n.Set = true
-	if string(data) == "null" {
-		n.Value = nil
-		return nil
-	}
-	var v int64
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
-	}
-	n.Value = &v
-	return nil
-}
-
 func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := s.repo.ListUsersAdmin(r.Context())
 	if err != nil {

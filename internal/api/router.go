@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"cloud/internal/auth"
@@ -27,7 +28,6 @@ type ctxKey string
 
 const (
 	ctxUserKey      ctxKey = "user"
-	ctxTokenKey     ctxKey = "token"
 	ctxTokenHashKey ctxKey = "tokenHash"
 )
 
@@ -40,14 +40,18 @@ type Server struct {
 	totpGuard *auth.TOTPReplayGuard
 	thumbs    *thumb.Cache
 	davLocks  *davLockManager
-	s3Secrets *s3mount.SecretBox
-	syncMgr   *syncManager
-	startedAt time.Time
+	s3Secrets       *s3mount.SecretBox
+	syncMgr         *syncManager
+	chunkCompleting sync.Map
+	startedAt       time.Time
 	log       *slog.Logger
 	mux       *http.ServeMux
 }
 
 func NewServer(cfg config.Config, repo db.Repository, store storage.StorageBackend, authMgr *auth.Manager, log *slog.Logger) *Server {
+	if log == nil {
+		log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
 	var tc *thumb.Cache
 	if cfg.DataDir != "" {
 		if c, err := thumb.NewCache(filepath.Join(cfg.DataDir, "cache", "thumbs")); err == nil {
@@ -343,7 +347,6 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxUserKey, u)
-		ctx = context.WithValue(ctx, ctxTokenKey, tok)
 		ctx = context.WithValue(ctx, ctxTokenHashKey, hash)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -393,6 +396,16 @@ func (s *Server) fromTrustedProxy(r *http.Request) bool {
 	return false
 }
 
+func (s *Server) isTrustedIP(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	for _, p := range s.cfg.TrustedProxies {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) clientIP(r *http.Request) string {
 	direct, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -404,11 +417,21 @@ func (s *Server) clientIP(r *http.Request) string {
 	}
 	xff := r.Header.Get("X-Forwarded-For")
 	parts := strings.Split(xff, ",")
+	var fallback string
 	for i := len(parts) - 1; i >= 0; i-- {
 		cand := strings.TrimPrefix(strings.TrimSpace(parts[i]), "::ffff:")
-		if addr, err := netip.ParseAddr(cand); err == nil {
-			return addr.Unmap().String()
+		addr, err := netip.ParseAddr(cand)
+		if err != nil {
+			continue
 		}
+		addr = addr.Unmap()
+		fallback = addr.String()
+		if !s.isTrustedIP(addr) {
+			return addr.String()
+		}
+	}
+	if fallback != "" {
+		return fallback
 	}
 	return direct
 }

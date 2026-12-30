@@ -39,19 +39,7 @@ type s3MountSummary struct {
 }
 
 func canAccessS3Mount(u db.User, m db.S3Mount) bool {
-	if u.Role == "admin" && m.OwnerID == u.ID {
-		return true
-	}
-	switch m.Visibility {
-	case "all":
-		return true
-	case "user":
-		return m.TargetUserID != nil && *m.TargetUserID == u.ID
-	case "private":
-		return m.OwnerID == u.ID
-	default:
-		return false
-	}
+	return canUserAccessMount(u, m.OwnerID, m.Visibility, m.TargetUserID)
 }
 
 func (s *Server) buildS3Client(m db.S3Mount) (*s3mount.Client, error) {
@@ -556,7 +544,7 @@ func (s *Server) handleS3Upload(w http.ResponseWriter, r *http.Request) {
 		}
 
 		relKey := prefix + name
-		limited := io.LimitReader(io.MultiReader(bytes.NewReader(sniff), part), maxUp+1)
+		limited := &io.LimitedReader{R: io.MultiReader(bytes.NewReader(sniff), part), N: maxUp + 1}
 		// Passe contentLength=-1 pour streaming direct (simple PUT si <= 16 Mo, multipart auto au-delà)
 		if err := cli.PutObject(r.Context(), relKey, limited, -1, ct); err != nil {
 			_ = part.Close()
@@ -564,6 +552,11 @@ func (s *Server) handleS3Upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = part.Close()
+		if limited.N == 0 {
+			_ = cli.DeleteObject(r.Context(), relKey)
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "fichier trop volumineux"})
+			return
+		}
 		uploadedKey = relKey
 		break
 	}

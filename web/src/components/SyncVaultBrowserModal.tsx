@@ -125,21 +125,31 @@ export function SyncVaultBrowserModal({
       setPreviewText(null);
       return;
     }
-    let cancelled = false;
+    if (previewFile.size > 2 * 1024 * 1024) {
+      setPreviewText('Fichier trop volumineux pour un aperçu texte (> 2 Mo). Utilisez le bouton Télécharger.');
+      return;
+    }
+    const ctrl = new AbortController();
     setPreviewTextLoading(true);
-    fetch(api.syncJobDownloadUrl(job.id, previewFile.path, true), { credentials: 'include' })
-      .then((r) => r.text())
+    fetch(api.syncJobDownloadUrl(job.id, previewFile.path, true), {
+      credentials: 'include',
+      signal: ctrl.signal,
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.text();
+      })
       .then((txt) => {
-        if (!cancelled) setPreviewText(txt.slice(0, 200_000));
+        if (!ctrl.signal.aborted) setPreviewText(txt.slice(0, 200_000));
       })
       .catch(() => {
-        if (!cancelled) setPreviewText('Aperçu texte indisponible.');
+        if (!ctrl.signal.aborted) setPreviewText('Aperçu texte indisponible.');
       })
       .finally(() => {
-        if (!cancelled) setPreviewTextLoading(false);
+        if (!ctrl.signal.aborted) setPreviewTextLoading(false);
       });
     return () => {
-      cancelled = true;
+      ctrl.abort();
     };
   }, [job.id, previewFile]);
 

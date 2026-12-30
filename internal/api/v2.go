@@ -1,7 +1,6 @@
 package api
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"errors"
 	"io"
@@ -332,64 +331,7 @@ func (s *Server) handleFolderArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	zipName := folder.Name + ".zip"
-	cd := mime.FormatMediaType("attachment", map[string]string{"filename": zipName})
-	if cd == "" {
-		cd = `attachment; filename="archive.zip"`
-	}
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", cd)
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-
-	zw := zip.NewWriter(w)
-	defer zw.Close()
-
-	for _, entry := range entries {
-		safePath := sanitizeZipPath(entry.RelPath)
-		if safePath == "" {
-			continue
-		}
-		if entry.IsDir {
-			hdr := &zip.FileHeader{
-				Name:     safePath + "/",
-				Method:   zip.Store,
-				Modified: time.Unix(entry.CreatedAt, 0),
-			}
-			if _, err := zw.CreateHeader(hdr); err != nil {
-				s.log.Warn("écriture dossier zip interrompue", "error", err)
-				return
-			}
-			continue
-		}
-
-		rc, info, err := s.store.Get(r.Context(), entry.StorageKey)
-		if err != nil {
-			s.log.Warn("lecture fichier pour zip échouée", "key", entry.StorageKey, "error", err)
-			continue
-		}
-		method := zip.Store
-		if shouldDeflate(entry.MimeType) {
-			method = zip.Deflate
-		}
-		hdr := &zip.FileHeader{
-			Name:     safePath,
-			Method:   method,
-			Modified: info.ModTime,
-		}
-		fw, err := zw.CreateHeader(hdr)
-		if err != nil {
-			_ = rc.Close()
-			s.log.Warn("création entrée zip interrompue", "error", err)
-			return
-		}
-		_, copyErr := io.Copy(fw, rc)
-		_ = rc.Close()
-		if copyErr != nil {
-			s.log.Warn("streaming zip interrompu", "error", copyErr)
-			return
-		}
-	}
+	s.streamZipArchive(w, r, folder.Name+".zip", entries, true)
 }
 
 /* ---------- Corbeille ---------- */
@@ -459,7 +401,7 @@ func (s *Server) handlePurgeTrashItem(w http.ResponseWriter, r *http.Request) {
 	var keys []string
 	switch kind {
 	case "file":
-		k, err := s.repo.PurgeFile(r.Context(), u.ID, id)
+		ks, err := s.repo.PurgeFile(r.Context(), u.ID, id)
 		if err != nil {
 			if errors.Is(err, db.ErrNotFound) {
 				writeJSON(w, http.StatusNotFound, map[string]string{"error": "fichier introuvable dans la corbeille"})
@@ -468,7 +410,7 @@ func (s *Server) handlePurgeTrashItem(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "suppression définitive impossible"})
 			return
 		}
-		keys = []string{k}
+		keys = ks
 	case "folder":
 		ks, err := s.repo.PurgeFolderTree(r.Context(), u.ID, id)
 		if err != nil {
@@ -570,18 +512,13 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if len(q) > 0 {
 		res, err = s.repo.Search(r.Context(), u.ID, q)
 	} else {
-		// Recherche filtrée sans texte : parcourt tous les fichiers actifs de l'utilisateur
-		allFiles, fErr := s.repo.ListAllActiveFiles(r.Context())
+		// Recherche filtrée sans texte : parcourt uniquement les fichiers actifs de l'utilisateur courant
+		userFiles, fErr := s.repo.ListUserActiveFiles(r.Context(), u.ID)
 		if fErr != nil {
 			err = fErr
 		} else {
 			res.Folders = []db.Folder{}
-			res.Files = []db.FileRecord{}
-			for _, f := range allFiles {
-				if f.UserID == u.ID {
-					res.Files = append(res.Files, f)
-				}
-			}
+			res.Files = userFiles
 		}
 	}
 	if err != nil {
@@ -596,11 +533,11 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		for _, f := range res.Files {
 			seenIDs[f.ID] = true
 		}
-		if allFiles, fErr := s.repo.ListAllActiveFiles(r.Context()); fErr == nil {
+		if userFiles, fErr := s.repo.ListUserActiveFiles(r.Context(), u.ID); fErr == nil {
 			deadline := time.Now().Add(3 * time.Second)
 			scanned := 0
-			for _, f := range allFiles {
-				if f.UserID != u.ID || f.Size <= 0 || f.Size > 2<<20 {
+			for _, f := range userFiles {
+				if f.Size <= 0 || f.Size > 2<<20 {
 					continue
 				}
 				if !isFullTextSearchable(f) {

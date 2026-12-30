@@ -61,6 +61,75 @@ export class ApiError extends Error {
   }
 }
 
+async function downloadBlob(url: string, init: RequestInit, defaultFilename: string): Promise<string> {
+  const res = await fetch(url, { credentials: 'same-origin', ...init });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(res.status, data?.error ?? `Erreur HTTP ${res.status}`);
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  const m = cd.match(/filename="([^"]+)"/);
+  const filename = m ? m[1] : defaultFilename;
+  const blob = await res.blob();
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+  return filename;
+}
+
+async function fetchRemoteText(url: string, label: string): Promise<string> {
+  const res = await fetch(url, { credentials: 'same-origin' });
+  if (!res.ok) {
+    throw new ApiError(res.status, `Lecture ${label} impossible (HTTP ${res.status})`);
+  }
+  return res.text();
+}
+
+function xhrUploadFile<T extends Record<string, unknown>>(
+  url: string,
+  file: File,
+  label: string,
+  requiredField: keyof T,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      let data: (T & { error?: string }) | null = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data && data[requiredField]) {
+        resolve(data);
+        return;
+      }
+      reject(new ApiError(xhr.status, data?.error || `Échec envoi ${label} (HTTP ${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new ApiError(0, `Erreur réseau pendant le transfert ${label}`));
+    xhr.onabort = () => reject(new ApiError(0, `Transfert ${label} annulé`));
+
+    const form = new FormData();
+    form.append('file', file, file.name);
+    xhr.send(form);
+  });
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     credentials: 'same-origin',
@@ -164,25 +233,15 @@ export const api = {
   },
 
   async batchArchiveDownload(fileIds: string[], folderIds: string[]): Promise<void> {
-    const res = await fetch('/api/v1/batch/archive', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileIds, folderIds }),
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new ApiError(res.status, data?.error ?? `Erreur HTTP ${res.status}`);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'selection.zip';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    await downloadBlob(
+      '/api/v1/batch/archive',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileIds, folderIds }),
+      },
+      'selection.zip',
+    );
   },
 
   updateFolder(
@@ -481,54 +540,16 @@ export const api = {
     return request<Branding>('/api/v1/admin/branding/wallpaper', { method: 'DELETE' });
   },
 
-  async adminDownloadDBBackup(): Promise<string> {
-    const res = await fetch('/api/v1/admin/backup/db', {
-      method: 'POST',
-      credentials: 'same-origin',
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new ApiError(res.status, data?.error ?? `Erreur HTTP ${res.status}`);
-    }
-    const cd = res.headers.get('Content-Disposition') || '';
-    const m = cd.match(/filename="([^"]+)"/);
-    const filename = m ? m[1] : 'cloud-backup.db';
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return filename;
-  },
-
-  async adminExportConfigBackup(passphrase: string): Promise<string> {
-    const res = await fetch('/api/v1/admin/backup/config', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passphrase }),
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new ApiError(res.status, data?.error ?? `Erreur HTTP ${res.status}`);
-    }
-    const cd = res.headers.get('Content-Disposition') || '';
-    const m = cd.match(/filename="([^"]+)"/);
-    const filename = m ? m[1] : 'flexycloud-config.fcbackup';
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return filename;
+  adminExportConfigBackup(passphrase: string): Promise<string> {
+    return downloadBlob(
+      '/api/v1/admin/backup/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passphrase }),
+      },
+      'flexycloud-config.fcbackup',
+    );
   },
 
   adminRestoreConfigBackup(
@@ -800,15 +821,11 @@ export const api = {
     return `/api/v1/mounts/${encodeURIComponent(mountId)}/preview?key=${encodeURIComponent(key)}`;
   },
 
-  async s3FetchText(mountId: string, key: string): Promise<string> {
-    const res = await fetch(
+  s3FetchText(mountId: string, key: string): Promise<string> {
+    return fetchRemoteText(
       `/api/v1/mounts/${encodeURIComponent(mountId)}/download?key=${encodeURIComponent(key)}`,
-      { credentials: 'same-origin' },
+      'S3',
     );
-    if (!res.ok) {
-      throw new ApiError(res.status, `Lecture S3 impossible (HTTP ${res.status})`);
-    }
-    return res.text();
   },
 
   s3Upload(
@@ -817,38 +834,14 @@ export const api = {
     file: File,
     onProgress?: (percent: number) => void,
   ): Promise<{ key: string }> {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      const qs = prefix ? `?prefix=${encodeURIComponent(prefix)}` : '';
-      xhr.open('POST', `/api/v1/mounts/${encodeURIComponent(mountId)}/upload${qs}`);
-      xhr.withCredentials = true;
-
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && onProgress) {
-          onProgress(Math.round((ev.loaded / ev.total) * 100));
-        }
-      };
-
-      xhr.onload = () => {
-        let data: { error?: string; key?: string } | null = null;
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          data = null;
-        }
-        if (xhr.status >= 200 && xhr.status < 300 && data?.key) {
-          resolve({ key: data.key });
-          return;
-        }
-        reject(new ApiError(xhr.status, data?.error || `Échec envoi S3 (HTTP ${xhr.status})`));
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'Erreur réseau pendant le transfert S3'));
-      xhr.onabort = () => reject(new ApiError(0, 'Transfert S3 annulé'));
-
-      const form = new FormData();
-      form.append('file', file, file.name);
-      xhr.send(form);
-    });
+    const qs = prefix ? `?prefix=${encodeURIComponent(prefix)}` : '';
+    return xhrUploadFile<{ key: string }>(
+      `/api/v1/mounts/${encodeURIComponent(mountId)}/upload${qs}`,
+      file,
+      'S3',
+      'key',
+      onProgress,
+    );
   },
 
   /* ---------- Montages SFTP externes (SSH) ---------- */
@@ -956,15 +949,11 @@ export const api = {
     return `/api/v1/sftp-mounts/${encodeURIComponent(mountId)}/preview?path=${encodeURIComponent(relPath)}`;
   },
 
-  async sftpFetchText(mountId: string, relPath: string): Promise<string> {
-    const res = await fetch(
+  sftpFetchText(mountId: string, relPath: string): Promise<string> {
+    return fetchRemoteText(
       `/api/v1/sftp-mounts/${encodeURIComponent(mountId)}/download?path=${encodeURIComponent(relPath)}`,
-      { credentials: 'same-origin' },
+      'SFTP',
     );
-    if (!res.ok) {
-      throw new ApiError(res.status, `Lecture SFTP impossible (HTTP ${res.status})`);
-    }
-    return res.text();
   },
 
   sftpUpload(
@@ -973,38 +962,14 @@ export const api = {
     file: File,
     onProgress?: (percent: number) => void,
   ): Promise<{ path: string }> {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      const qs = relDir ? `?path=${encodeURIComponent(relDir)}` : '';
-      xhr.open('POST', `/api/v1/sftp-mounts/${encodeURIComponent(mountId)}/upload${qs}`);
-      xhr.withCredentials = true;
-
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && onProgress) {
-          onProgress(Math.round((ev.loaded / ev.total) * 100));
-        }
-      };
-
-      xhr.onload = () => {
-        let data: { error?: string; path?: string } | null = null;
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          data = null;
-        }
-        if (xhr.status >= 200 && xhr.status < 300 && data?.path) {
-          resolve({ path: data.path });
-          return;
-        }
-        reject(new ApiError(xhr.status, data?.error || `Échec envoi SFTP (HTTP ${xhr.status})`));
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'Erreur réseau pendant le transfert SFTP'));
-      xhr.onabort = () => reject(new ApiError(0, 'Transfert SFTP annulé'));
-
-      const form = new FormData();
-      form.append('file', file, file.name);
-      xhr.send(form);
-    });
+    const qs = relDir ? `?path=${encodeURIComponent(relDir)}` : '';
+    return xhrUploadFile<{ path: string }>(
+      `/api/v1/sftp-mounts/${encodeURIComponent(mountId)}/upload${qs}`,
+      file,
+      'SFTP',
+      'path',
+      onProgress,
+    );
   },
 
   /* ---------- Administration ---------- */
@@ -1338,15 +1303,11 @@ export const api = {
     return `/api/v1/webdav-mounts/${encodeURIComponent(mountId)}/preview?path=${encodeURIComponent(relPath)}`;
   },
 
-  async webdavFetchText(mountId: string, relPath: string): Promise<string> {
-    const res = await fetch(
+  webdavFetchText(mountId: string, relPath: string): Promise<string> {
+    return fetchRemoteText(
       `/api/v1/webdav-mounts/${encodeURIComponent(mountId)}/download?path=${encodeURIComponent(relPath)}`,
-      { credentials: 'same-origin' },
+      'WebDAV',
     );
-    if (!res.ok) {
-      throw new ApiError(res.status, `Lecture WebDAV impossible (HTTP ${res.status})`);
-    }
-    return res.text();
   },
 
   webdavUpload(
@@ -1355,38 +1316,14 @@ export const api = {
     file: File,
     onProgress?: (percent: number) => void,
   ): Promise<{ path: string }> {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      const qs = relDir ? `?path=${encodeURIComponent(relDir)}` : '';
-      xhr.open('POST', `/api/v1/webdav-mounts/${encodeURIComponent(mountId)}/upload${qs}`);
-      xhr.withCredentials = true;
-
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && onProgress) {
-          onProgress(Math.round((ev.loaded / ev.total) * 100));
-        }
-      };
-
-      xhr.onload = () => {
-        let data: { error?: string; path?: string } | null = null;
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          data = null;
-        }
-        if (xhr.status >= 200 && xhr.status < 300 && data?.path) {
-          resolve({ path: data.path });
-          return;
-        }
-        reject(new ApiError(xhr.status, data?.error || `Échec envoi WebDAV (HTTP ${xhr.status})`));
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'Erreur réseau pendant le transfert WebDAV'));
-      xhr.onabort = () => reject(new ApiError(0, 'Transfert WebDAV annulé'));
-
-      const form = new FormData();
-      form.append('file', file, file.name);
-      xhr.send(form);
-    });
+    const qs = relDir ? `?path=${encodeURIComponent(relDir)}` : '';
+    return xhrUploadFile<{ path: string }>(
+      `/api/v1/webdav-mounts/${encodeURIComponent(mountId)}/upload${qs}`,
+      file,
+      'WebDAV',
+      'path',
+      onProgress,
+    );
   },
 
   /* ---------- Synchronisations uni / bidirectionnelles & chiffrées ---------- */

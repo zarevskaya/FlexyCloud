@@ -5,21 +5,20 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"cloud/internal/netguard"
 )
 
 const (
@@ -132,63 +131,6 @@ func CleanKey(raw string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
-func isMetadataBlockedIP(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	// Bloque uniquement les plages link-local & métadonnées cloud (AWS/GCP/Azure/OpenStack),
-	// tout en autorisant les réseaux privés LAN / Docker (RustFS, MinIO, Garage).
-	blocked := []netip.Prefix{
-		netip.MustParsePrefix("169.254.0.0/16"),
-		netip.MustParsePrefix("fe80::/10"),
-		netip.MustParsePrefix("fd00:ec2::254/128"),
-	}
-	for _, pref := range blocked {
-		if pref.Contains(addr) {
-			return true
-		}
-	}
-	return false
-}
-
-func newSafeTransport(skipTLS bool) *http.Transport {
-	dialer := &net.Dialer{
-		Timeout:   10 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}
-	return &http.Transport{
-		Proxy: nil, // pas de proxy surprise
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-			if err != nil {
-				return nil, err
-			}
-			if len(ips) == 0 {
-				return nil, errors.New("résolution DNS vide")
-			}
-			for _, ip := range ips {
-				if isMetadataBlockedIP(ip) {
-					return nil, fmt.Errorf("adresse bloquée par sécurité (%s)", ip.String())
-				}
-			}
-			// Connexion directe sur la première IP validée (anti DNS rebinding)
-			target := net.JoinHostPort(ips[0].Unmap().String(), port)
-			return dialer.DialContext(ctx, network, target)
-		},
-		TLSClientConfig: &tls.Config{
-			MinVersion:         tls.VersionTLS12,
-			InsecureSkipVerify: skipTLS, // uniquement si coché explicitement par l'admin
-		},
-		MaxIdleConns:          16,
-		IdleConnTimeout:       60 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
-		ExpectContinueTimeout: 2 * time.Second,
-	}
-}
-
 func NewClient(cfg Config) (*Client, error) {
 	valid, err := ValidateConfig(cfg)
 	if err != nil {
@@ -202,7 +144,7 @@ func NewClient(cfg Config) (*Client, error) {
 		cfg:     valid,
 		baseURL: u,
 		http: &http.Client{
-			Transport: newSafeTransport(valid.SkipTLSVerify),
+			Transport: netguard.SharedTransport(valid.SkipTLSVerify),
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return errors.New("redirections S3 désactivées par sécurité")
 			},
@@ -971,9 +913,9 @@ func (c *Client) RenameObject(ctx context.Context, relKey, newName string) (stri
 		return "", err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return "", parseS3Error(resp.StatusCode, b)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode >= 300 || bytes.Contains(body, []byte("<Error>")) {
+		return "", parseS3Error(resp.StatusCode, body)
 	}
 	if err := c.deleteRawKey(ctx, c.fullKey(srcClean)); err != nil {
 		return dstRel, err

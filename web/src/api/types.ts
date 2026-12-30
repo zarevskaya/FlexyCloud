@@ -76,6 +76,7 @@ export interface AntivirusConfig {
   mode: 'local' | 'clamd';
   host: string;
   scanOnUpload: boolean;
+  failClosed?: boolean;
   schedule: 'off' | 'daily' | 'weekly';
   scheduleHour: number;
   notifyOnThreat: boolean;

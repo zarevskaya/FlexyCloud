@@ -41,19 +41,7 @@ type sftpMountSummary struct {
 }
 
 func canAccessSFTPMount(u db.User, m db.SFTPMount) bool {
-	if u.Role == "admin" && m.OwnerID == u.ID {
-		return true
-	}
-	switch m.Visibility {
-	case "all":
-		return true
-	case "user":
-		return m.TargetUserID != nil && *m.TargetUserID == u.ID
-	case "private":
-		return m.OwnerID == u.ID
-	default:
-		return false
-	}
+	return canUserAccessMount(u, m.OwnerID, m.Visibility, m.TargetUserID)
 }
 
 func (s *Server) dialSFTPMount(ctx context.Context, m db.SFTPMount) (*sftpmount.Client, error) {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -158,7 +159,7 @@ func (s *Server) handleExtractZip(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(rawPath, "__MACOSX/") || rawPath == "__MACOSX" {
 			continue
 		}
-		if entry.Mode()&0o120000 == 0o120000 { // symlink
+		if entry.Mode()&fs.ModeSymlink != 0 { // symlink
 			skipped++
 			continue
 		}

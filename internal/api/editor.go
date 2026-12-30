@@ -124,6 +124,13 @@ func (s *Server) handleCreateTextFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "écriture du fichier impossible"})
 		return
 	}
+	if sig, blocked := s.scanUploadedBlob(ctx, r, u, name, storageKey); blocked {
+		_ = s.store.Delete(ctx, storageKey)
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
+			"error": "fichier bloqué par l'antivirus : " + sig,
+		})
+		return
+	}
 
 	rec := db.FileRecord{
 		ID:         uuid.NewString(),
@@ -207,6 +214,13 @@ func (s *Server) handleUpdateFileContent(w http.ResponseWriter, r *http.Request)
 	putRes, err := s.store.Put(ctx, newKey, bytes.NewReader(data), maxEditableTextBytes)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "écriture du fichier impossible"})
+		return
+	}
+	if sig, blocked := s.scanUploadedBlob(ctx, r, u, cur.Name, newKey); blocked {
+		_ = s.store.Delete(ctx, newKey)
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
+			"error": "fichier bloqué par l'antivirus : " + sig,
+		})
 		return
 	}
 

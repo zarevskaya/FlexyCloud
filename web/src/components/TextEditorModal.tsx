@@ -310,8 +310,10 @@ export function TextEditorModal({ file, folderId, onSaved, onClose }: TextEditor
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const dirty = activeFile === null ? content.length > 0 : content !== savedContent;
 
+  const fileId = file?.id ?? null;
+
   useEffect(() => {
-    if (!file) {
+    if (!fileId) {
       setLoading(false);
       return;
     }
@@ -319,7 +321,7 @@ export function TextEditorModal({ file, folderId, onSaved, onClose }: TextEditor
     setLoading(true);
     setError(null);
     api
-      .fetchTextContent(file.id)
+      .fetchTextContent(fileId)
       .then((txt) => {
         if (!mounted) return;
         setContent(txt);
@@ -336,7 +338,7 @@ export function TextEditorModal({ file, folderId, onSaved, onClose }: TextEditor
     return () => {
       mounted = false;
     };
-  }, [file]);
+  }, [fileId]);
 
   const handleSave = useCallback(async () => {
     if (saving || loading) return;

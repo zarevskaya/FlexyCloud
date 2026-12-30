@@ -21,10 +21,11 @@ import (
 )
 
 const (
-	defaultChunkSizeBytes = 8 << 20  // 8 Mo par morceau
-	minChunkSizeBytes     = 1 << 20  // 1 Mo min
-	maxChunkSizeBytes     = 32 << 20 // 32 Mo max
-	maxTotalChunks        = 2000
+	defaultChunkSizeBytes         = 8 << 20  // 8 Mo par morceau
+	minChunkSizeBytes             = 1 << 20  // 1 Mo min
+	maxChunkSizeBytes             = 32 << 20 // 32 Mo max
+	maxTotalChunks                = 2000
+	maxActiveChunkSessionsPerUser = 20
 )
 
 type chunkUploadMeta struct {
@@ -166,6 +167,21 @@ func (s *Server) handleChunkUploadInit(w http.ResponseWriter, r *http.Request) {
 		totalChunks = int((body.Size + chunkSize - 1) / chunkSize)
 	}
 
+	// Limite le nombre de sessions d'upload chunké simultanées par utilisateur (anti épuisement disque)
+	userRoot := filepath.Join(s.chunkUploadsRoot(), u.ID)
+	if entries, err := os.ReadDir(userRoot); err == nil {
+		active := 0
+		for _, e := range entries {
+			if e.IsDir() {
+				active++
+			}
+		}
+		if active >= maxActiveChunkSessionsPerUser {
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "trop de sessions d'envoi simultanées en cours"})
+			return
+		}
+	}
+
 	uploadID := uuid.NewString()
 	dir := s.chunkUploadDir(u.ID, uploadID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -218,15 +234,32 @@ func (s *Server) handleChunkUploadPart(w http.ResponseWriter, r *http.Request) {
 
 	dir := s.chunkUploadDir(u.ID, uploadID)
 	partPath := filepath.Join(dir, fmt.Sprintf("chunk-%06d.part", idx))
-	tmpPath := partPath + ".tmp"
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+
+	// Borne stricte de la taille du morceau en fonction de la taille déclarée (empêche le contournement via size=0)
+	var maxPartBytes int64
+	if meta.Size == 0 {
+		maxPartBytes = 0
+	} else {
+		offset := int64(idx) * meta.ChunkSize
+		remaining := meta.Size - offset
+		if remaining < 0 {
+			remaining = 0
+		}
+		maxPartBytes = meta.ChunkSize
+		if remaining < maxPartBytes {
+			maxPartBytes = remaining
+		}
+	}
+
+	tmpFile, err := os.CreateTemp(dir, fmt.Sprintf("chunk-%06d-*.tmp", idx))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "écriture morceau impossible"})
 		return
 	}
-	written, copyErr := io.Copy(f, http.MaxBytesReader(w, r.Body, meta.ChunkSize+1024))
-	closeErr := f.Close()
-	if copyErr != nil || closeErr != nil {
+	tmpPath := tmpFile.Name()
+	written, copyErr := io.Copy(tmpFile, http.MaxBytesReader(w, r.Body, maxPartBytes))
+	closeErr := tmpFile.Close()
+	if copyErr != nil || closeErr != nil || written > maxPartBytes {
 		_ = os.Remove(tmpPath)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "réception du morceau échouée"})
 		return
@@ -286,20 +319,34 @@ func (s *Server) handleChunkUploadComplete(w http.ResponseWriter, r *http.Reques
 	u := currentUser(r)
 	ctx := r.Context()
 	uploadID := r.PathValue("id")
+	lockKey := u.ID + ":" + uploadID
+	if _, loaded := s.chunkCompleting.LoadOrStore(lockKey, struct{}{}); loaded {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "finalisation déjà en cours"})
+		return
+	}
+	defer s.chunkCompleting.Delete(lockKey)
+
 	meta, err := s.readChunkMeta(u.ID, uploadID)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session d'envoi introuvable"})
 		return
 	}
 	dir := s.chunkUploadDir(u.ID, uploadID)
+	var actualTotal int64
 	for i := 0; i < meta.TotalChunks; i++ {
-		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("chunk-%06d.part", i))); err != nil {
+		info, err := os.Stat(filepath.Join(dir, fmt.Sprintf("chunk-%06d.part", i)))
+		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("morceau %d manquant", i)})
 			return
 		}
+		actualTotal += info.Size()
 	}
 
 	maxBytes := s.maxUploadBytes(ctx)
+	if actualTotal > maxBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "fichier trop volumineux"})
+		return
+	}
 	if u.QuotaBytes != nil {
 		used, err := s.repo.UserUsedBytes(ctx, u.ID)
 		if err != nil {
@@ -307,10 +354,11 @@ func (s *Server) handleChunkUploadComplete(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		remaining := *u.QuotaBytes - used
-		if remaining < 0 {
-			remaining = 0
+		if remaining < 0 || actualTotal > remaining {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "quota de stockage dépassé"})
+			return
 		}
-		if remaining < maxBytes {
+		if remaining > 0 && remaining < maxBytes {
 			maxBytes = remaining
 		}
 	}

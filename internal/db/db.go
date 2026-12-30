@@ -39,7 +39,22 @@ func Open(ctx context.Context, dbPath string) (*SQLiteRepo, error) {
 		_ = sqlDB.Close()
 		return nil, err
 	}
-	return &SQLiteRepo{db: sqlDB}, nil
+
+	// Pool lecture dédié en mode WAL pour ne pas bloquer les lectures derrière une écriture ou un VACUUM INTO.
+	var readDB *sql.DB
+	if dbPath != ":memory:" {
+		readDSN := fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(ON)", dbPath)
+		if rdb, rerr := sql.Open("sqlite", readDSN); rerr == nil {
+			rdb.SetMaxOpenConns(4)
+			rdb.SetMaxIdleConns(4)
+			if perr := rdb.PingContext(ctx); perr == nil {
+				readDB = rdb
+			} else {
+				_ = rdb.Close()
+			}
+		}
+	}
+	return &SQLiteRepo{db: sqlDB, rdb: readDB}, nil
 }
 
 func migrate(ctx context.Context, sqlDB *sql.DB) error {

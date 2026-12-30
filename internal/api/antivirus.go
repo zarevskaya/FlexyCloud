@@ -5,9 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,6 +15,7 @@ import (
 
 	"cloud/internal/antivirus"
 	"cloud/internal/db"
+	"cloud/internal/netguard"
 )
 
 type AntivirusConfig struct {
@@ -24,6 +23,7 @@ type AntivirusConfig struct {
 	Mode                string `json:"mode"` // "local" (intégré 1-clic) ou "clamd" (démon TCP externe)
 	Host                string `json:"host"`
 	ScanOnUpload        bool   `json:"scanOnUpload"`
+	FailClosed          bool   `json:"failClosed"`
 	Schedule            string `json:"schedule"` // "off", "daily", "weekly"
 	ScheduleHour        int    `json:"scheduleHour"`
 	NotifyOnThreat      bool   `json:"notifyOnThreat"`
@@ -222,10 +222,8 @@ func (s *Server) sendAlert(ctx context.Context, cfg NotifyConfig, title, message
 		req.Header.Set(k, v)
 	}
 	client := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			DialContext: safeAlertDialContext,
-		},
+		Timeout:   10 * time.Second,
+		Transport: netguard.SharedTransport(false),
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -236,54 +234,6 @@ func (s *Server) sendAlert(ctx context.Context, cfg NotifyConfig, title, message
 		return fmt.Errorf("serveur de notification a répondu HTTP %d", resp.StatusCode)
 	}
 	return nil
-}
-
-var blockedIMDSPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("169.254.0.0/16"),
-	netip.MustParsePrefix("fe80::/10"),
-	netip.MustParsePrefix("fd00:ec2::254/128"),
-}
-
-func isBlockedIMDSIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsValid() || ip.IsUnspecified() || ip.IsMulticast() {
-		return true
-	}
-	for _, p := range blockedIMDSPrefixes {
-		if p.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
-
-func safeAlertDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil || len(ips) == 0 {
-		return nil, fmt.Errorf("résolution DNS impossible pour %q", host)
-	}
-	var allowed []netip.Addr
-	for _, ip := range ips {
-		ip = ip.Unmap()
-		if isBlockedIMDSIP(ip) {
-			return nil, fmt.Errorf("adresse réseau réservée bloquée (protection anti-SSRF)")
-		}
-		allowed = append(allowed, ip)
-	}
-	d := &net.Dialer{Timeout: 5 * time.Second}
-	var lastErr error
-	for _, ip := range allowed {
-		conn, derr := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-		if derr == nil {
-			return conn, nil
-		}
-		lastErr = derr
-	}
-	return nil, lastErr
 }
 
 // scanUploadedBlob vérifie un fichier tout juste uploadé si ClamAV est activé + ScanOnUpload.
@@ -306,6 +256,14 @@ func (s *Server) scanUploadedBlob(ctx context.Context, r *http.Request, u db.Use
 		res, err = antivirus.ScanReader(ctx, cfg.Host, rc)
 	}
 	if err != nil {
+		if cfg.FailClosed {
+			if s.log != nil {
+				s.log.Warn("scan ClamAV à l'envoi échoué (bloqué en mode fail-closed)", "file", fileName, "error", err)
+			}
+			uid := u.ID
+			s.audit(r, &uid, u.Username, "antivirus.threat", fmt.Sprintf("%s (scan indisponible — mode strict)", fileName), false)
+			return "analyse antivirus indisponible (mode strict)", true
+		}
 		if s.log != nil {
 			s.log.Warn("scan ClamAV à l'envoi échoué (fichier autorisé par défaut)", "file", fileName, "error", err)
 		}
@@ -497,6 +455,7 @@ func (s *Server) handleAdminUpdateAntivirus(w http.ResponseWriter, r *http.Reque
 		Mode                *string `json:"mode"`
 		Host                *string `json:"host"`
 		ScanOnUpload        *bool   `json:"scanOnUpload"`
+		FailClosed          *bool   `json:"failClosed"`
 		Schedule            *string `json:"schedule"`
 		ScheduleHour        *int    `json:"scheduleHour"`
 		NotifyOnThreat      *bool   `json:"notifyOnThreat"`
@@ -526,6 +485,9 @@ func (s *Server) handleAdminUpdateAntivirus(w http.ResponseWriter, r *http.Reque
 	}
 	if body.ScanOnUpload != nil {
 		cur.ScanOnUpload = *body.ScanOnUpload
+	}
+	if body.FailClosed != nil {
+		cur.FailClosed = *body.FailClosed
 	}
 	if body.Schedule != nil {
 		switch *body.Schedule {

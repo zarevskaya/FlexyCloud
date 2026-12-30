@@ -2,61 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, RefreshCw } from 'lucide-react';
 import { api, AuditEntry, User } from '../../api/client';
 import { formatDate } from '../../utils/format';
+import { AUDIT_LABELS } from '../../utils/auditLabels';
 import { SectionHeader, SettingsCard } from './SettingsPrimitives';
 
 interface ActivitySettingsProps {
   user: User;
   onApiError: (err: unknown, fallback: string) => void;
 }
-
-const AUDIT_LABELS: Record<string, string> = {
-  'auth.setup': 'Installation initiale',
-  'auth.login': 'Connexion',
-  'auth.logout': 'Déconnexion',
-  'account.password': 'Mot de passe',
-  'account.totp.enable': '2FA activée',
-  'account.totp.disable': '2FA désactivée',
-  'account.sessions.revoke': 'Session révoquée',
-  'account.app_password.create': "Mot de passe d'app créé",
-  'account.app_password.revoke': "Mot de passe d'app révoqué",
-  'admin.branding': 'Apparence instance modifiée',
-  'admin.backup.db': 'Sauvegarde base SQLite',
-  'admin.backup.config': 'Sauvegarde chiffrée exportée',
-  'admin.backup.restore': 'Configuration restaurée',
-  'admin.limits.update': "Limites d'envoi / corbeille modifiées",
-  'admin.antivirus.update': 'Configuration ClamAV modifiée',
-  'admin.notifications.update': 'Notifications modifiées',
-  'antivirus.threat': 'Menace bloquée (ClamAV)',
-  'antivirus.scan': 'Scan antivirus effectué',
-  'admin.webdav.toggle': 'Service WebDAV modifié',
-  'webdav.auth': 'Authentification WebDAV',
-  'file.create_text': 'Note texte créée',
-  'file.edit_text': 'Fichier texte modifié',
-  'file.extract_zip': 'Archive ZIP extraite',
-  'file.version_restore': 'Version antérieure restaurée',
-  'share.create': 'Partage créé',
-  'share.revoke': 'Partage révoqué',
-  'share.unlock': 'Déverrouillage partage',
-  'share.access': 'Téléchargement partage',
-  'trash.purge': 'Purge corbeille',
-  'trash.empty': 'Corbeille vidée',
-  'trash.auto_purge': 'Purge auto corbeille',
-  'admin.user.create': 'Compte créé',
-  'admin.user.update': 'Compte modifié',
-  'admin.user.delete': 'Compte supprimé',
-  'admin.s3.create': 'Montage S3 ajouté',
-  'admin.s3.update': 'Montage S3 modifié',
-  'admin.s3.delete': 'Montage S3 supprimé',
-  'admin.s3.toggle': 'Module S3 modifié',
-  'admin.sftp.create': 'Montage SFTP ajouté',
-  'admin.sftp.update': 'Montage SFTP modifié',
-  'admin.sftp.delete': 'Montage SFTP supprimé',
-  'admin.sftp.toggle': 'Module SFTP modifié',
-  'admin.webdav_mount.create': 'Montage WebDAV ajouté',
-  'admin.webdav_mount.update': 'Montage WebDAV modifié',
-  'admin.webdav_mount.delete': 'Montage WebDAV supprimé',
-  'admin.webdav_mount.toggle': 'Module WebDAV externe modifié',
-};
 
 export function ActivitySettings({ user, onApiError }: ActivitySettingsProps) {
   const [auditScope, setAuditScope] = useState<'self' | 'all'>(

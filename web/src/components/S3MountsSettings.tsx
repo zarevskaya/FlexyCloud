@@ -190,6 +190,9 @@ export function S3MountsSettings({
   }
 
   async function handleDelete(m: S3MountAdmin) {
+    if (!window.confirm(`Retirer le montage S3 « ${m.name} » ? (Les fichiers du bucket ne seront pas supprimés.)`)) {
+      return;
+    }
     try {
       await api.adminDeleteS3Mount(m.id);
       onNotify('ok', `Montage « ${m.name} » retiré (les fichiers du bucket S3 ne sont pas supprimés).`);

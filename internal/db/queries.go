@@ -253,12 +253,13 @@ type Repository interface {
 	TrashCount(ctx context.Context, userID string) (int, error)
 	RestoreFile(ctx context.Context, userID, fileID string) (FileRecord, error)
 	RestoreFolderTree(ctx context.Context, userID, folderID string) (Folder, error)
-	PurgeFile(ctx context.Context, userID, fileID string) (string, error)
+	PurgeFile(ctx context.Context, userID, fileID string) ([]string, error)
 	PurgeFolderTree(ctx context.Context, userID, folderID string) ([]string, error)
 	EmptyTrash(ctx context.Context, userID string) ([]string, error)
 	PurgeExpiredTrash(ctx context.Context, cutoffUnix int64) ([]string, error)
 	PurgeExpiredTrashForUser(ctx context.Context, userID string, cutoffUnix int64) ([]string, error)
 	ListAllActiveFiles(ctx context.Context) ([]FileRecord, error)
+	ListUserActiveFiles(ctx context.Context, userID string) ([]FileRecord, error)
 	ListUserMediaFiles(ctx context.Context, userID, kind string) ([]FileRecord, error)
 	ListUserTags(ctx context.Context, userID string) ([]FileTag, error)
 	CreateTag(ctx context.Context, t FileTag) error
@@ -342,11 +343,29 @@ type Repository interface {
 }
 
 type SQLiteRepo struct {
-	db *sql.DB
+	db  *sql.DB
+	rdb *sql.DB
+}
+
+func (r *SQLiteRepo) readDB() *sql.DB {
+	if r.rdb != nil {
+		return r.rdb
+	}
+	return r.db
 }
 
 func (r *SQLiteRepo) Ping(ctx context.Context) error { return r.db.PingContext(ctx) }
-func (r *SQLiteRepo) Close() error                   { return r.db.Close() }
+func (r *SQLiteRepo) Close() error {
+	var rerr error
+	if r.rdb != nil {
+		rerr = r.rdb.Close()
+	}
+	werr := r.db.Close()
+	if werr != nil {
+		return werr
+	}
+	return rerr
+}
 
 func isUniqueErr(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
@@ -437,8 +456,10 @@ func (r *SQLiteRepo) scanUser(row *sql.Row) (User, error) {
 
 func (r *SQLiteRepo) UserUsedBytes(ctx context.Context, userID string) (int64, error) {
 	var total int64
-	err := r.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = ?`, userID,
+	err := r.readDB().QueryRowContext(ctx,
+		`SELECT (SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = ?)
+		      + (SELECT COALESCE(SUM(size), 0) FROM file_versions WHERE user_id = ?)`,
+		userID, userID,
 	).Scan(&total)
 	return total, err
 }
@@ -456,7 +477,7 @@ func (r *SQLiteRepo) CreateSession(ctx context.Context, s Session) error {
 
 func (r *SQLiteRepo) GetSession(ctx context.Context, tokenHash string) (Session, error) {
 	var s Session
-	err := r.db.QueryRowContext(ctx,
+	err := r.readDB().QueryRowContext(ctx,
 		`SELECT token_hash, user_id, expires_at, last_seen_at, ip, user_agent, created_at
 		 FROM sessions WHERE token_hash = ?`, tokenHash,
 	).Scan(&s.TokenHash, &s.UserID, &s.ExpiresAt, &s.LastSeenAt, &s.IP, &s.UserAgent, &s.CreatedAt)
@@ -635,8 +656,13 @@ func (r *SQLiteRepo) DeleteFolderTree(ctx context.Context, userID, folderID stri
 			SELECT id FROM folders WHERE id = ? AND user_id = ?
 			UNION ALL
 			SELECT f.id FROM folders f JOIN sub s ON f.parent_id = s.id WHERE f.user_id = ?
+		),
+		del_files(id, storage_key) AS (
+			SELECT id, storage_key FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM sub)
 		)
-		SELECT storage_key FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM sub)`,
+		SELECT storage_key FROM del_files
+		UNION
+		SELECT fv.storage_key FROM file_versions fv WHERE fv.file_id IN (SELECT id FROM del_files)`,
 		folderID, userID, userID, userID,
 	)
 	if err != nil {

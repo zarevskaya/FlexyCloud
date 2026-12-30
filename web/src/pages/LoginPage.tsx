@@ -21,7 +21,11 @@ export function LoginPage({ branding, oidc, onSuccess }: LoginPageProps) {
     const params = new URLSearchParams(window.location.search);
     const oidcErr = params.get('oidc_error');
     if (oidcErr) {
-      setError(oidcErr);
+      // Borne et nettoie le message issu de l'URL pour éviter tout spoofing/phishing
+      const cleaned = oidcErr.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 140);
+      if (cleaned) {
+        setError(`SSO : ${cleaned}`);
+      }
       params.delete('oidc_error');
       const next = params.toString();
       window.history.replaceState(null, '', window.location.pathname + (next ? `?${next}` : '') + window.location.hash);

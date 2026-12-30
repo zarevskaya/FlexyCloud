@@ -13,8 +13,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -141,7 +139,12 @@ func encryptConfigBackup(payload configBackupPayload, passphrase string) ([]byte
 		kdfMemory  uint32 = 64 * 1024
 		kdfThreads uint8  = 4
 	)
+	release, ok := auth.AcquireArgonSlot()
+	if !ok {
+		return nil, auth.ErrAuthBusy
+	}
 	key := argon2.IDKey([]byte(passphrase), salt, kdfTime, kdfMemory, kdfThreads, 32)
+	release()
 
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -238,10 +241,10 @@ func (s *Server) buildConfigBackupPayload(ctx context.Context) (configBackupPayl
 	if err != nil {
 		return configBackupPayload{}, err
 	}
-	// Exclut la clé de blob du fond d'écran car les fichiers ne sont pas dans la sauvegarde config
+	// Exclut les clés de blob des fonds d'écran car les fichiers binaires ne sont pas dans la sauvegarde config
 	cleanSettings := make(map[string]string, len(settings))
 	for k, v := range settings {
-		if k == "login_bg_key" || k == "login_bg_ver" {
+		if k == "login_bg_key" || k == "login_bg_ver" || k == "login_wallpaper_key" || k == "login_wallpaper_ver" {
 			continue
 		}
 		cleanSettings[k] = v
@@ -359,22 +362,9 @@ func (s *Server) buildConfigBackupPayload(ctx context.Context) (configBackupPayl
 		})
 	}
 
-	// Instantané cohérent à chaud de la base SQLite (sans les fichiers binaires du stockage)
+	// Note : on n'embarque plus la base SQLite brute dans le backup config (sessions actives / secrets TOTP / app passwords),
+	// les réglages, utilisateurs et montages sont déjà exportés proprement ci-dessus.
 	var sqliteB64 string
-	tmpDir := os.TempDir()
-	if s.cfg.DataDir != "" {
-		cacheDir := filepath.Join(s.cfg.DataDir, "cache")
-		if mkErr := os.MkdirAll(cacheDir, 0o700); mkErr == nil {
-			tmpDir = cacheDir
-		}
-	}
-	tmpDB := filepath.Join(tmpDir, "fc-snap-"+uuid.NewString()+".db")
-	if bErr := s.repo.BackupTo(ctx, tmpDB); bErr == nil {
-		if rawDB, rErr := os.ReadFile(tmpDB); rErr == nil && len(rawDB) <= maxBackupPayload/2 {
-			sqliteB64 = base64.StdEncoding.EncodeToString(rawDB)
-		}
-	}
-	_ = os.Remove(tmpDB)
 
 	return configBackupPayload{
 		ExportedAt:         time.Now().Unix(),
@@ -396,7 +386,7 @@ func (s *Server) applyConfigBackupPayload(ctx context.Context, payload configBac
 	// 1. Restaurer les réglages globaux d'instance
 	for k, v := range payload.AppSettings {
 		k = strings.TrimSpace(k)
-		if k == "" || k == "login_bg_key" || k == "login_bg_ver" {
+		if k == "" || k == "login_bg_key" || k == "login_bg_ver" || k == "login_wallpaper_key" || k == "login_wallpaper_ver" {
 			continue
 		}
 		if err := s.repo.SetAppSetting(ctx, k, v); err == nil {
@@ -410,7 +400,11 @@ func (s *Server) applyConfigBackupPayload(ctx context.Context, payload configBac
 
 	for _, bu := range payload.Users {
 		uname := strings.TrimSpace(bu.Username)
-		if !usernameRe.MatchString(uname) || bu.PasswordHash == "" {
+		authProv := strings.TrimSpace(bu.AuthProvider)
+		if authProv == "" {
+			authProv = "local"
+		}
+		if !usernameRe.MatchString(uname) || (authProv == "local" && bu.PasswordHash == "") {
 			continue
 		}
 		role := bu.Role
@@ -437,7 +431,7 @@ func (s *Server) applyConfigBackupPayload(ctx context.Context, payload configBac
 			ID:           uuid.NewString(),
 			Username:     uname,
 			PasswordHash: bu.PasswordHash,
-			AuthProvider: "local",
+			AuthProvider: authProv,
 			Role:         role,
 			QuotaBytes:   bu.QuotaBytes,
 		}

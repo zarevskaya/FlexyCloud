@@ -43,6 +43,7 @@ import {
   UserPreferences,
 } from '../api/client';
 import { formatBytes, formatDate } from '../utils/format';
+import { AUDIT_LABELS } from '../utils/auditLabels';
 import { DEFAULT_DASHBOARD_PREFS } from '../utils/theme';
 import { fileIconVisual } from './FileIconBadge';
 
@@ -68,62 +69,14 @@ interface DashboardViewProps {
   onApiError: (err: unknown, fallback: string) => void;
 }
 
-const CATEGORY_STYLE: Record<string, { bar: string; dot: string; text: string }> = {
-  images: { bar: 'bg-emerald-500', dot: 'bg-emerald-400', text: 'text-emerald-400' },
-  videos: { bar: 'bg-violet-500', dot: 'bg-violet-400', text: 'text-violet-400' },
-  audio: { bar: 'bg-amber-500', dot: 'bg-amber-400', text: 'text-amber-400' },
-  documents: { bar: 'bg-sky-500', dot: 'bg-sky-400', text: 'text-sky-400' },
-  code: { bar: 'bg-cyan-500', dot: 'bg-cyan-400', text: 'text-cyan-400' },
-  archives: { bar: 'bg-orange-500', dot: 'bg-orange-400', text: 'text-orange-400' },
-  other: { bar: 'bg-slate-500', dot: 'bg-slate-400', text: 'text-slate-400' },
-};
-
-const AUDIT_LABELS: Record<string, string> = {
-  'auth.setup': 'Installation initiale',
-  'auth.login': 'Connexion',
-  'auth.logout': 'Déconnexion',
-  'account.password': 'Mot de passe modifié',
-  'account.totp.enable': '2FA activée',
-  'account.totp.disable': '2FA désactivée',
-  'account.sessions.revoke': 'Session révoquée',
-  'account.app_password.create': "Mot de passe d'app créé",
-  'account.app_password.revoke': "Mot de passe d'app révoqué",
-  'admin.branding': 'Apparence instance modifiée',
-  'admin.backup.db': 'Sauvegarde base SQLite',
-  'admin.webdav.toggle': 'Service WebDAV modifié',
-  'webdav.auth': 'Authentification WebDAV',
-  'file.create_text': 'Note texte créée',
-  'file.edit_text': 'Fichier texte modifié',
-  'share.create': 'Partage créé',
-  'share.revoke': 'Partage révoqué',
-  'share.unlock': 'Déverrouillage partage',
-  'share.access': 'Téléchargement partage',
-  'trash.purge': 'Purge corbeille',
-  'trash.empty': 'Corbeille vidée',
-  'trash.auto_purge': 'Purge auto corbeille',
-  'admin.user.create': 'Compte créé',
-  'admin.user.update': 'Compte modifié',
-  'admin.user.delete': 'Compte supprimé',
-  'admin.s3.create': 'Montage S3 ajouté',
-  'admin.s3.update': 'Montage S3 modifié',
-  'admin.s3.delete': 'Montage S3 supprimé',
-  'admin.s3.toggle': 'Module S3 modifié',
-  'admin.sftp.create': 'Montage SFTP ajouté',
-  'admin.sftp.update': 'Montage SFTP modifié',
-  'admin.sftp.delete': 'Montage SFTP supprimé',
-  'admin.sftp.toggle': 'Module SFTP modifié',
-  'admin.webdav_mount.create': 'Montage WebDAV ajouté',
-  'admin.webdav_mount.update': 'Montage WebDAV modifié',
-  'admin.webdav_mount.delete': 'Montage WebDAV supprimé',
-  'admin.webdav_mount.toggle': 'Module WebDAV externe modifié',
-  'admin.antivirus.update': 'Configuration ClamAV modifiée',
-  'antivirus.threat': 'Menace bloquée (ClamAV)',
-  'antivirus.scan': 'Scan antivirus effectué',
-  'admin.config.export': 'Sauvegarde chiffrée exportée',
-  'admin.config.import': 'Sauvegarde chiffrée restaurée',
-  'admin.limits.update': 'Limites globales modifiées',
-  'auth.oidc.login': 'Connexion SSO / OIDC',
-  'admin.oidc.update': 'Configuration SSO / OIDC modifiée',
+const CATEGORY_STYLE: Record<string, { bar: string; dot: string }> = {
+  images: { bar: 'bg-emerald-500', dot: 'bg-emerald-400' },
+  videos: { bar: 'bg-violet-500', dot: 'bg-violet-400' },
+  audio: { bar: 'bg-amber-500', dot: 'bg-amber-400' },
+  documents: { bar: 'bg-sky-500', dot: 'bg-sky-400' },
+  code: { bar: 'bg-cyan-500', dot: 'bg-cyan-400' },
+  archives: { bar: 'bg-orange-500', dot: 'bg-orange-400' },
+  other: { bar: 'bg-slate-500', dot: 'bg-slate-400' },
 };
 
 function formatUptime(totalSeconds: number): string {
@@ -182,7 +135,7 @@ export function DashboardView({
           starredCount: res.counts.favorites,
         });
       } catch (err) {
-        onApiError(err, 'Chargement du tableau de bord impossible.');
+        if (!silent) onApiError(err, 'Chargement du tableau de bord impossible.');
       } finally {
         setLoading(false);
         setRefreshing(false);

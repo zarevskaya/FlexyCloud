@@ -41,19 +41,7 @@ type webdavMountSummary struct {
 }
 
 func canAccessWebDAVMount(u db.User, m db.WebDAVMount) bool {
-	if u.Role == "admin" && m.OwnerID == u.ID {
-		return true
-	}
-	switch m.Visibility {
-	case "all":
-		return true
-	case "user":
-		return m.TargetUserID != nil && *m.TargetUserID == u.ID
-	case "private":
-		return m.OwnerID == u.ID
-	default:
-		return false
-	}
+	return canUserAccessMount(u, m.OwnerID, m.Visibility, m.TargetUserID)
 }
 
 func (s *Server) newWebDAVClient(m db.WebDAVMount) (*webdavmount.Client, error) {
@@ -567,11 +555,16 @@ func (s *Server) handleWebDAVMountUpload(w http.ResponseWriter, r *http.Request)
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		limited := io.LimitReader(part, maxUp+1)
+		limited := &io.LimitedReader{R: part, N: maxUp + 1}
 		err = cli.Put(r.Context(), targetRel, limited, -1, ct)
 		part.Close()
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		if limited.N == 0 {
+			_ = cli.Delete(r.Context(), targetRel, false)
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "fichier trop volumineux"})
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]string{"path": targetRel})
@@ -595,7 +588,7 @@ func (s *Server) handleWebDAVMountPutText(w http.ResponseWriter, r *http.Request
 		Path    string `json:"path"`
 		Content string `json:"content"`
 	}
-	if err := readJSON(w, r, &req); err != nil {
+	if err := readLargeTextJSON(w, r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

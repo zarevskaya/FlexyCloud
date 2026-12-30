@@ -186,31 +186,36 @@ func ScanFilesBatchLocal(ctx context.Context, dbDir string, filePaths []string) 
 		}
 	}
 
-	for _, line := range strings.Split(stdout.String(), "\n") {
+	return parseClamscanBatchOutput(stdout.String()), nil
+}
+
+func parseClamscanBatchOutput(raw string) map[string]string {
+	infected := make(map[string]string)
+	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasSuffix(line, "FOUND") {
 			continue
 		}
-		idx := strings.LastIndex(line, ":")
+		idx := strings.LastIndex(line, ": ")
 		if idx <= 0 {
 			continue
 		}
 		p := strings.TrimSpace(line[:idx])
-		sig := strings.TrimSpace(strings.TrimSuffix(line[idx+1:], "FOUND"))
+		sig := strings.TrimSpace(strings.TrimSuffix(line[idx+2:], "FOUND"))
 		if sig == "" {
 			sig = "Malware détecté"
 		}
 		infected[p] = sig
 	}
-	return infected, nil
+	return infected
 }
 
 func parseClamscanSignature(raw string) string {
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasSuffix(line, "FOUND") {
-			if idx := strings.LastIndex(line, ":"); idx >= 0 {
-				sig := strings.TrimSpace(strings.TrimSuffix(line[idx+1:], "FOUND"))
+			if idx := strings.LastIndex(line, ": "); idx >= 0 {
+				sig := strings.TrimSpace(strings.TrimSuffix(line[idx+2:], "FOUND"))
 				if sig != "" {
 					return sig
 				}

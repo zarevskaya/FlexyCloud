@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -134,7 +135,8 @@ func (t *SFTPTarget) ListRecursive(ctx context.Context, basePath string) ([]Remo
 		entries, err := t.client.List(dir)
 		if err != nil {
 			// Si le sous-dossier cible n'existe pas encore, on le considère simplement vide
-			if depth == 0 && base != "" {
+			// (toute autre erreur réseau/auth/timeout doit remonter pour éviter une suppression miroir).
+			if depth == 0 && base != "" && errors.Is(err, sftpmount.ErrNotFound) {
 				return nil
 			}
 			return err
@@ -191,7 +193,7 @@ func (t *SFTPTarget) ensureParents(fullPath string) {
 }
 
 func (t *SFTPTarget) Get(_ context.Context, basePath, relPath string) (io.ReadCloser, error) {
-	rc, _, err := t.client.OpenRead(joinRemote(basePath, relPath), 0, 0)
+	rc, _, err := t.client.OpenRead(joinRemote(basePath, relPath), 0, -1)
 	return rc, err
 }
 
@@ -238,7 +240,7 @@ func (t *WebDAVTarget) ListRecursive(ctx context.Context, basePath string) ([]Re
 		}
 		res, err := t.client.List(ctx, dir)
 		if err != nil {
-			if depth == 0 && base != "" {
+			if depth == 0 && base != "" && errors.Is(err, webdavmount.ErrNotFound) {
 				return nil
 			}
 			return err

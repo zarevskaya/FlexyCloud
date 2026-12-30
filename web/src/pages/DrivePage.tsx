@@ -59,6 +59,13 @@ import {
   WebDAVMountSummary,
 } from '../api/client';
 import { ContextMenu, ContextMenuItem } from '../components/ContextMenu';
+import {
+  ConfirmActionModal,
+  DriveSelectionBar,
+  DriveToast,
+  NewFolderModal,
+  RenameItemModal,
+} from '../components/DriveModals';
 import { DriveSidebar, DriveTabMode } from '../components/DriveSidebar';
 import { FileIconBadge } from '../components/FileIconBadge';
 import {
@@ -67,7 +74,7 @@ import {
   tagColorStyle,
 } from '../components/FileVersionsAndTagsModal';
 import { formatBytes, formatDate, formatSpeed } from '../utils/format';
-import { FOLDER_COLOR_OPTIONS, getFolderIconStyle, resolveEffectiveTheme } from '../utils/theme';
+import { getFolderIconStyle, resolveEffectiveTheme } from '../utils/theme';
 import {
   collectDroppedEntries,
   collectInputFolderEntries,
@@ -391,6 +398,7 @@ export function DrivePage({
 
   // Tags colorés & historique des versions
   const [allTags, setAllTags] = useState<FileTag[]>([]);
+  const tagsById = useMemo(() => new Map(allTags.map((t) => [t.id, t])), [allTags]);
   const [fileTagsMap, setFileTagsMap] = useState<Record<string, string[]>>({});
   const [versionsTarget, setVersionsTarget] = useState<FileRecord | null>(null);
   const [tagsTarget, setTagsTarget] = useState<FileRecord | null>(null);
@@ -553,12 +561,20 @@ export function DrivePage({
     [notify, onSessionExpired],
   );
 
+  const folderIdRef = useRef<string | null>(folderId);
+  folderIdRef.current = folderId;
+  const folderReqIdRef = useRef(0);
+  const trashReqIdRef = useRef(0);
+  const favReqIdRef = useRef(0);
+
   const loadFolder = useCallback(
     async (targetId: string | null) => {
+      const reqId = ++folderReqIdRef.current;
       setLoading(true);
       clearSelection();
       try {
         const res = await api.listFiles(targetId);
+        if (reqId !== folderReqIdRef.current) return;
         setBreadcrumbs(res.breadcrumbs ?? []);
         setFolders(res.folders ?? []);
         setFiles(res.files ?? []);
@@ -571,41 +587,48 @@ export function DrivePage({
           setStarredCount(res.starredCount);
         }
       } catch (err) {
+        if (reqId !== folderReqIdRef.current) return;
         handleApiError(err, 'Chargement impossible.');
       } finally {
-        setLoading(false);
+        if (reqId === folderReqIdRef.current) setLoading(false);
       }
     },
     [clearSelection, handleApiError],
   );
 
   const loadTrash = useCallback(async () => {
+    const reqId = ++trashReqIdRef.current;
     setLoading(true);
     try {
       const res = await api.listTrash();
+      if (reqId !== trashReqIdRef.current) return;
       setTrashFolders(res.folders ?? []);
       setTrashFiles(res.files ?? []);
       setTrashBytes(res.totalBytes ?? 0);
       setTrashCount(res.count ?? 0);
     } catch (err) {
+      if (reqId !== trashReqIdRef.current) return;
       handleApiError(err, 'Chargement de la corbeille impossible.');
     } finally {
-      setLoading(false);
+      if (reqId === trashReqIdRef.current) setLoading(false);
     }
   }, [handleApiError]);
 
   const loadFavorites = useCallback(async () => {
+    const reqId = ++favReqIdRef.current;
     setLoading(true);
     try {
       const res = await api.listFavorites();
+      if (reqId !== favReqIdRef.current) return;
       setFavFolders(res.folders ?? []);
       setFavFiles(res.files ?? []);
       setFavPaths(res.folderPaths ?? {});
       setStarredCount(res.count ?? 0);
     } catch (err) {
+      if (reqId !== favReqIdRef.current) return;
       handleApiError(err, 'Chargement des favoris impossible.');
     } finally {
-      setLoading(false);
+      if (reqId === favReqIdRef.current) setLoading(false);
     }
   }, [handleApiError]);
 
@@ -816,6 +839,7 @@ export function DrivePage({
           setUploads((prev) => prev.filter((u) => u.id !== uid));
         } catch (err) {
           if (err instanceof ApiError && err.status === 401) {
+            setUploads((prev) => prev.filter((u) => u.id !== uid));
             onSessionExpired();
             return;
           }
@@ -834,7 +858,9 @@ export function DrivePage({
             ? 'Fichier importé.'
             : `${uploadedCount} fichiers importés.`,
         );
-        await loadFolder(folderId);
+        if (folderIdRef.current === baseParent) {
+          await loadFolder(folderIdRef.current);
+        }
       }
     },
     [folderId, loadFolder, notify, onSessionExpired, tab],
@@ -2340,7 +2366,7 @@ export function DrivePage({
                               <span>·</span>
                               <span>{formatDate(file.createdAt)}</span>
                               {(fileTagsMap[file.id] || []).map((tid) => {
-                                const tag = allTags.find((t) => t.id === tid);
+                                const tag = tagsById.get(tid);
                                 if (!tag) return null;
                                 const st = tagColorStyle(tag.color);
                                 return (
@@ -3066,73 +3092,33 @@ export function DrivePage({
               onOpenFileMenu={openFileMenu}
             />
           </Suspense>
-        ) : tab === 's3' ? (
+        ) : tab === 's3' || tab === 'sftp' || tab === 'webdav' ? (
           (() => {
-            const activeMount = s3Mounts.find((m) => m.id === activeMountId) ?? s3Mounts[0];
+            const activeMount =
+              tab === 's3'
+                ? (s3Mounts.find((m) => m.id === activeMountId) ?? s3Mounts[0])
+                : tab === 'sftp'
+                  ? (sftpMounts.find((m) => m.id === activeSftpId) ?? sftpMounts[0])
+                  : (webdavMounts.find((m) => m.id === activeWebdavId) ?? webdavMounts[0]);
             if (!activeMount) {
-              return (
-                <div className="cloud-panel rounded-2xl border p-10 text-center text-xs text-slate-400">
-                  Aucun stockage S3 disponible.
-                </div>
-              );
-            }
-            return (
-              <Suspense fallback={<ViewFallback />}>
-                <RemoteBrowserView
-                  protocol="s3"
-                  mount={activeMount}
-                  prefs={prefs}
-                  initialPath={remotePath}
-                  onPathChange={setRemotePath}
-                  onNotify={notify}
-                  onApiError={handleApiError}
-                />
-              </Suspense>
-            );
-          })()
-        ) : tab === 'sftp' ? (
-          (() => {
-            const activeSftp = sftpMounts.find((m) => m.id === activeSftpId) ?? sftpMounts[0];
-            if (!activeSftp) {
-              return (
-                <div className="cloud-panel rounded-2xl border p-10 text-center text-xs text-slate-400">
-                  Aucun stockage SFTP disponible.
-                </div>
-              );
-            }
-            return (
-              <Suspense fallback={<ViewFallback />}>
-                <RemoteBrowserView
-                  protocol="sftp"
-                  mount={activeSftp}
-                  prefs={prefs}
-                  initialPath={remotePath}
-                  onPathChange={setRemotePath}
-                  onNotify={notify}
-                  onApiError={handleApiError}
-                />
-              </Suspense>
-            );
-          })()
-        ) : tab === 'webdav' ? (
-          (() => {
-            const activeWebdav =
-              webdavMounts.find((m) => m.id === activeWebdavId) ?? webdavMounts[0];
-            if (!activeWebdav) {
+              const emptyLabel =
+                tab === 's3'
+                  ? 'Aucun stockage S3 disponible.'
+                  : tab === 'sftp'
+                    ? 'Aucun stockage SFTP disponible.'
+                    : 'Aucun montage WebDAV externe disponible';
               return (
                 <div className="cloud-panel flex flex-col items-center justify-center gap-3 rounded-2xl border px-6 py-16 text-center">
                   <Cloud className="h-8 w-8 text-slate-500" />
-                  <div className="text-sm font-medium text-slate-200">
-                    Aucun montage WebDAV externe disponible
-                  </div>
+                  <div className="text-sm font-medium text-slate-300">{emptyLabel}</div>
                 </div>
               );
             }
             return (
               <Suspense fallback={<ViewFallback />}>
                 <RemoteBrowserView
-                  protocol="webdav"
-                  mount={activeWebdav}
+                  protocol={tab}
+                  mount={activeMount}
                   prefs={prefs}
                   initialPath={remotePath}
                   onPathChange={setRemotePath}
@@ -3210,155 +3196,30 @@ export function DrivePage({
 
       {/* Modale Nouveau dossier */}
       {showNewFolder && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowNewFolder(false);
-          }}
-        >
-          <form
-            onSubmit={handleCreateFolder}
-            className="cloud-panel cloud-modal-in w-full max-w-sm rounded-2xl border p-6 shadow-2xl"
-          >
-            <h2 className="mb-1 text-base font-semibold text-white">Nouveau dossier</h2>
-            <p className="mb-4 text-xs text-slate-400">
-              Choisissez un nom pour le dossier dans l&apos;emplacement courant.
-            </p>
-            <input
-              type="text"
-              required
-              autoFocus
-              maxLength={255}
-              placeholder="Ex. Factures 2026"
-              value={newFolderName}
-              onChange={(e) => setNewFolderName(e.target.value)}
-              className="mb-4 w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
-            />
-            <div className="mb-5">
-              <div className="mb-2 text-[11px] font-medium text-slate-400">Couleur (optionnelle)</div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNewFolderColor('')}
-                  className={`rounded-lg border px-2 py-1 text-[11px] transition ${
-                    newFolderColor === ''
-                      ? 'border-sky-500 bg-sky-500/15 text-white'
-                      : 'border-slate-700 text-slate-400 hover:border-slate-600'
-                  }`}
-                >
-                  Par défaut
-                </button>
-                {FOLDER_COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    title={c.label}
-                    onClick={() => setNewFolderColor(c.id)}
-                    className={`h-6 w-6 rounded-full transition ${
-                      newFolderColor === c.id
-                        ? 'ring-2 ring-slate-100 ring-offset-2 ring-offset-slate-900'
-                        : 'opacity-80 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: c.stroke }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowNewFolder(false)}
-                className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={creatingFolder}
-                className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-60"
-              >
-                {creatingFolder ? 'Création…' : 'Créer'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <NewFolderModal
+          name={newFolderName}
+          color={newFolderColor}
+          creating={creatingFolder}
+          onNameChange={setNewFolderName}
+          onColorChange={setNewFolderColor}
+          onSubmit={handleCreateFolder}
+          onClose={() => setShowNewFolder(false)}
+        />
       )}
 
       {/* Modale Renommer / Modifier */}
       {renameTarget && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setRenameTarget(null);
-          }}
-        >
-          <form
-            onSubmit={handleRenameSubmit}
-            className="cloud-panel cloud-modal-in w-full max-w-sm rounded-2xl border p-6 shadow-2xl"
-          >
-            <h2 className="mb-1 text-base font-semibold text-white">
-              {renameTarget.kind === 'folder' ? 'Modifier le dossier' : 'Renommer le fichier'}
-            </h2>
-            <p className="mb-4 truncate text-xs text-slate-400">{renameTarget.name}</p>
-            <input
-              type="text"
-              required
-              autoFocus
-              maxLength={255}
-              value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
-              className="mb-4 w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white focus:border-sky-500 focus:outline-none"
-            />
-            {renameTarget.kind === 'folder' && (
-              <div className="mb-5">
-                <div className="mb-2 text-[11px] font-medium text-slate-400">Couleur du dossier</div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setRenameColor('')}
-                    className={`rounded-lg border px-2 py-1 text-[11px] transition ${
-                      renameColor === ''
-                        ? 'border-sky-500 bg-sky-500/15 text-white'
-                        : 'border-slate-700 text-slate-400 hover:border-slate-600'
-                    }`}
-                  >
-                    Par défaut
-                  </button>
-                  {FOLDER_COLOR_OPTIONS.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      title={c.label}
-                      onClick={() => setRenameColor(c.id)}
-                      className={`h-6 w-6 rounded-full transition ${
-                        renameColor === c.id
-                          ? 'ring-2 ring-slate-100 ring-offset-2 ring-offset-slate-900'
-                          : 'opacity-80 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: c.stroke }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRenameTarget(null)}
-                className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={renaming}
-                className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-60"
-              >
-                {renaming ? 'Enregistrement…' : 'Enregistrer'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <RenameItemModal
+          kind={renameTarget.kind}
+          originalName={renameTarget.name}
+          value={renameValue}
+          color={renameColor}
+          saving={renaming}
+          onValueChange={setRenameValue}
+          onColorChange={setRenameColor}
+          onSubmit={handleRenameSubmit}
+          onClose={() => setRenameTarget(null)}
+        />
       )}
 
       {/* Modale Déplacer (unitaire ou groupé) */}
@@ -3434,39 +3295,17 @@ export function DrivePage({
 
       {/* Modale Confirmation définitive */}
       {confirmAction && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmAction(null);
+        <ConfirmActionModal
+          title={confirmAction.title}
+          description={confirmAction.description}
+          confirmLabel={confirmAction.confirmLabel}
+          onConfirm={() => {
+            const fn = confirmAction.run;
+            setConfirmAction(null);
+            void fn();
           }}
-        >
-          <div className="cloud-panel cloud-modal-in w-full max-w-sm rounded-2xl border p-6 shadow-2xl">
-            <h2 className="mb-1.5 text-base font-semibold text-white">{confirmAction.title}</h2>
-            <p className="mb-5 text-xs leading-relaxed text-slate-400">
-              {confirmAction.description}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmAction(null)}
-                className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const fn = confirmAction.run;
-                  setConfirmAction(null);
-                  void fn();
-                }}
-                className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-medium text-white hover:bg-rose-400"
-              >
-                {confirmAction.confirmLabel}
-              </button>
-            </div>
-          </div>
-        </div>
+          onClose={() => setConfirmAction(null)}
+        />
       )}
 
       {/* Modale Historique des versions */}
@@ -3498,98 +3337,41 @@ export function DrivePage({
 
       {/* Barre d'actions flottante en bas d'écran (sélection multiple, zéro saut de mise en page) */}
       {tab === 'files' && selectedCount > 0 && (
-        <div
-          role="region"
-          aria-label="Actions sur la sélection"
-          className="cloud-panel cloud-modal-in fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-sky-500/40 bg-slate-900/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md lg:left-[calc(50%+7.5rem)]"
-        >
-          <button
-            type="button"
-            onClick={toggleSelectAll}
-            title={allSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
-            className="flex items-center gap-1.5 rounded-xl px-2 py-1 text-xs font-semibold text-sky-300 transition hover:bg-slate-800 hover:text-white"
-          >
-            {allSelected ? (
-              <CheckSquare className="h-4 w-4" />
-            ) : (
-              <Square className="h-4 w-4" />
-            )}
-            <span>
-              {selectedCount} sélectionné{selectedCount > 1 ? 's' : ''}
-            </span>
-          </button>
-
-          <span className="h-4 w-px bg-slate-700/80" aria-hidden="true" />
-
-          <button
-            type="button"
-            disabled={batchBusy}
-            onClick={handleBatchZip}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:opacity-60"
-          >
-            <Archive className="h-3.5 w-3.5 text-amber-400" />
-            <span>ZIP</span>
-          </button>
-          <button
-            type="button"
-            disabled={batchBusy}
-            onClick={() =>
-              setMoveTarget({
-                kind: 'batch',
-                id: '',
-                name: `${selectedCount} élément(s) sélectionné(s)`,
-                currentParentId: folderId,
-                forbiddenFolderIds: Array.from(selectedFolders),
-              })
-            }
-            className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:opacity-60"
-          >
-            <FolderInput className="h-3.5 w-3.5 text-sky-400" />
-            <span>Déplacer</span>
-          </button>
-          <button
-            type="button"
-            disabled={batchBusy}
-            onClick={handleBatchTrash}
-            className="flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-60"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Corbeille</span>
-          </button>
-          <button
-            type="button"
-            onClick={clearSelection}
-            title="Annuler la sélection"
-            className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <DriveSelectionBar
+          selectedCount={selectedCount}
+          allSelected={allSelected}
+          batchBusy={batchBusy}
+          onToggleSelectAll={toggleSelectAll}
+          onBatchZip={handleBatchZip}
+          onBatchMove={() =>
+            setMoveTarget({
+              kind: 'batch',
+              id: '',
+              name: `${selectedCount} élément(s) sélectionné(s)`,
+              currentParentId: folderId,
+              forbiddenFolderIds: Array.from(selectedFolders),
+            })
+          }
+          onBatchTrash={handleBatchTrash}
+          onClearSelection={clearSelection}
+        />
       )}
 
       {/* Toast avec bouton Annuler éventuel */}
       {toast && (
-        <div
-          role="status"
-          className={`cloud-panel cloud-modal-in fixed right-3 bottom-4 left-3 z-50 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl sm:right-5 sm:bottom-5 sm:left-auto sm:max-w-md ${
-            toast.type === 'ok' ? 'border-emerald-500/35 text-emerald-300' : 'border-rose-500/35 text-rose-300'
-          }`}
-        >
-          <span>{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                const fn = toast.undo;
-                setToast(null);
-                fn?.();
-              }}
-              className="rounded-lg bg-slate-800 px-2 py-1 text-sky-300 transition hover:bg-slate-700 hover:text-white"
-            >
-              Annuler
-            </button>
-          )}
-        </div>
+        <DriveToast
+          type={toast.type}
+          text={toast.text}
+          onUndo={
+            toast.undo
+              ? () => {
+                  const fn = toast.undo;
+                  setToast(null);
+                  fn?.();
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

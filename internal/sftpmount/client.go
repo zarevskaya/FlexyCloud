@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/netip"
 	"path"
 	"sort"
 	"strconv"
@@ -16,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"cloud/internal/netguard"
 )
 
 // Constantes du protocole SFTP v3 (draft-ietf-secsh-filexfer-02)
@@ -173,37 +174,8 @@ func CleanRelPath(raw string) (string, error) {
 	return strings.Join(out, "/"), nil
 }
 
-func isMetadataBlockedIP(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	blocked := []netip.Prefix{
-		netip.MustParsePrefix("169.254.0.0/16"),
-		netip.MustParsePrefix("fe80::/10"),
-		netip.MustParsePrefix("fd00:ec2::254/128"),
-	}
-	for _, pref := range blocked {
-		if pref.Contains(addr) {
-			return true
-		}
-	}
-	return false
-}
-
 func dialSafeTCP(ctx context.Context, host string, port int) (net.Conn, error) {
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil {
-		return nil, err
-	}
-	if len(ips) == 0 {
-		return nil, errors.New("résolution DNS vide")
-	}
-	for _, ip := range ips {
-		if isMetadataBlockedIP(ip) {
-			return nil, fmt.Errorf("adresse bloquée par sécurité (%s)", ip.String())
-		}
-	}
-	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	target := net.JoinHostPort(ips[0].Unmap().String(), strconv.Itoa(port))
-	return d.DialContext(ctx, "tcp", target)
+	return netguard.DialTCP(ctx, host, strconv.Itoa(port), 10*time.Second)
 }
 
 /* ---------- Sonde d'empreinte SSH (zéro identifiant envoyé) ---------- */

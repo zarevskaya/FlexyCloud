@@ -30,12 +30,27 @@ func (p *LocalProvider) Authenticate(ctx context.Context, username, password str
 	u, err := p.repo.GetUserByUsername(ctx, username)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
-			VerifyPassword(password, dummyHash)
+			_, busy := VerifyPasswordWithStatus(password, getDummyHash())
+			if busy {
+				return db.User{}, ErrAuthBusy
+			}
 			return db.User{}, ErrInvalidCredentials
 		}
 		return db.User{}, err
 	}
-	if u.AuthProvider != "local" || !VerifyPassword(password, u.PasswordHash) {
+	if u.AuthProvider != "local" {
+		// Exécute tout de même un hachage factice pour éviter l'énumération temporelle des comptes OIDC.
+		_, busy := VerifyPasswordWithStatus(password, getDummyHash())
+		if busy {
+			return db.User{}, ErrAuthBusy
+		}
+		return db.User{}, ErrInvalidCredentials
+	}
+	ok, busy := VerifyPasswordWithStatus(password, u.PasswordHash)
+	if busy {
+		return db.User{}, ErrAuthBusy
+	}
+	if !ok {
 		return db.User{}, ErrInvalidCredentials
 	}
 	return u, nil

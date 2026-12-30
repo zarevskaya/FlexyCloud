@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cloud/internal/auth"
 	"cloud/internal/db"
 	"cloud/internal/storage"
 	"cloud/internal/syncengine"
@@ -592,7 +593,13 @@ func (s *Server) handleCreateSyncJob(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "génération sel impossible"})
 			return
 		}
+		release, ok := auth.AcquireArgonSlot()
+		if !ok {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": auth.ErrAuthBusy.Error()})
+			return
+		}
 		derived, err := syncengine.DeriveKey(req.EncryptPassword, salt)
+		release()
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -763,7 +770,13 @@ func (s *Server) handleUpdateSyncJob(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "génération sel impossible"})
 			return
 		}
+		release, ok := auth.AcquireArgonSlot()
+		if !ok {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": auth.ErrAuthBusy.Error()})
+			return
+		}
 		derived, err := syncengine.DeriveKey(req.EncryptPassword, salt)
+		release()
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return

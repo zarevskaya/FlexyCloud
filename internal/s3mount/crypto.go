@@ -36,13 +36,14 @@ func NewSecretBox(dataDir, envMasterKey string) (*SecretBox, error) {
 	}
 	keyPath := filepath.Join(dataDir, ".mount.key")
 	raw, err := os.ReadFile(keyPath)
-	if err == nil && len(raw) >= 32 {
+	if err == nil {
 		key, decErr := base64.RawStdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-		if decErr == nil && len(key) == 32 {
-			return &SecretBox{key: key}, nil
+		if decErr != nil || len(key) != 32 {
+			return nil, errors.New("clé de chiffrement .mount.key corrompue ou invalide (écrasement refusé pour protéger les secrets existants)")
 		}
+		return &SecretBox{key: key}, nil
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("lecture clé de chiffrement montages: %w", err)
 	}
 	key := make([]byte, 32)

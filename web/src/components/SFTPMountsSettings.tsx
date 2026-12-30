@@ -227,6 +227,9 @@ export function SFTPMountsSettings({
   }
 
   async function handleDelete(m: SFTPMountAdmin) {
+    if (!window.confirm(`Retirer le montage SFTP « ${m.name} » ? (Les fichiers distants ne seront pas supprimés.)`)) {
+      return;
+    }
     try {
       await api.adminDeleteSFTPMount(m.id);
       onNotify('ok', `Montage SFTP « ${m.name} » retiré.`);

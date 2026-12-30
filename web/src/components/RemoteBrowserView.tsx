@@ -331,16 +331,23 @@ export function RemoteBrowserView({
     setCurPath((prev) => (prev === initialPath ? prev : initialPath));
   }, [initialPath]);
 
+  const loadReqIdRef = useRef(0);
+  const previewReqIdRef = useRef(0);
+  const editorReqIdRef = useRef(0);
+
   const load = useCallback(
     async (targetPath: string) => {
+      const reqId = ++loadReqIdRef.current;
       setLoading(true);
       try {
         const list = await PROTOCOLS[protocol].list(mount.id, targetPath);
+        if (reqId !== loadReqIdRef.current) return;
         setEntries(list);
       } catch (err) {
+        if (reqId !== loadReqIdRef.current) return;
         onApiError(err, `Lecture ${PROTOCOLS[protocol].label} impossible.`);
       } finally {
-        setLoading(false);
+        if (reqId === loadReqIdRef.current) setLoading(false);
       }
     },
     [protocol, mount.id, onApiError],
@@ -462,22 +469,27 @@ export function RemoteBrowserView({
     setPreviewText(null);
     if (remotePreviewKind(entry.name) === 'text') {
       setPreviewLoading(true);
+      const reqId = ++previewReqIdRef.current;
       try {
         const txt = await proto.fetchText(mount.id, entry.path);
+        if (reqId !== previewReqIdRef.current) return;
         setPreviewText(txt);
       } catch (err) {
+        if (reqId !== previewReqIdRef.current) return;
         onApiError(err, 'Lecture du fichier texte impossible.');
       } finally {
-        setPreviewLoading(false);
+        if (reqId === previewReqIdRef.current) setPreviewLoading(false);
       }
     }
   }
 
   async function openEditor(entry: RemoteEntry | null) {
     if (mount.readOnly) return;
+    const reqId = ++editorReqIdRef.current;
     if (!entry) {
       setEditorState({ open: true, path: null, name: 'note.md' });
       setEditorContent('');
+      setEditorLoading(false);
       return;
     }
     setEditorState({ open: true, path: entry.path, name: entry.name });
@@ -485,12 +497,14 @@ export function RemoteBrowserView({
     setEditorLoading(true);
     try {
       const txt = await proto.fetchText(mount.id, entry.path);
+      if (reqId !== editorReqIdRef.current) return;
       setEditorContent(txt);
     } catch (err) {
+      if (reqId !== editorReqIdRef.current) return;
       onApiError(err, `Chargement du fichier ${proto.label} impossible.`);
       setEditorState({ open: false, path: null, name: '' });
     } finally {
-      setEditorLoading(false);
+      if (reqId === editorReqIdRef.current) setEditorLoading(false);
     }
   }
 

@@ -191,17 +191,22 @@ export function AppearanceSettings({
     }, 60);
   }
 
+  const pendingPatchRef = useRef<Partial<UserPreferences>>({});
+
   function updatePref(patch: Partial<UserPreferences>, immediate = true) {
     const next: UserPreferences = { ...prefs, ...patch };
     onPrefsChange(next);
+    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
 
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     if (savedBadgeTimer.current) window.clearTimeout(savedBadgeTimer.current);
     const delay = immediate ? 0 : 280;
     saveTimer.current = window.setTimeout(() => {
+      const merged = pendingPatchRef.current;
+      pendingPatchRef.current = {};
       setSaveStatus('saving');
       api
-        .updatePreferences(patch)
+        .updatePreferences(merged)
         .then((saved) => {
           onPrefsChange(saved);
           setSaveStatus('saved');

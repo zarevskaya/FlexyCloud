@@ -52,6 +52,15 @@ export function SharePage({ token, branding }: SharePageProps) {
   }, [load]);
 
   useEffect(() => {
+    if (!previewItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewItem(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewItem]);
+
+  useEffect(() => {
     if (!previewItem) {
       setPreviewText(null);
       return;
@@ -61,10 +70,16 @@ export function SharePage({ token, branding }: SharePageProps) {
       setPreviewText(null);
       return;
     }
-    fetch(previewItem.url, { credentials: 'same-origin' })
+    const ctrl = new AbortController();
+    fetch(previewItem.url, { credentials: 'same-origin', signal: ctrl.signal })
       .then((r) => (r.ok ? r.text() : Promise.reject()))
-      .then((t) => setPreviewText(t.slice(0, 512 * 1024)))
-      .catch(() => setPreviewText('Aperçu indisponible.'));
+      .then((t) => {
+        if (!ctrl.signal.aborted) setPreviewText(t.slice(0, 512 * 1024));
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setPreviewText('Aperçu indisponible.');
+      });
+    return () => ctrl.abort();
   }, [previewItem]);
 
   async function handleUnlock(e: FormEvent) {

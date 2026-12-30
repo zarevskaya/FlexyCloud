@@ -210,7 +210,13 @@ func (r *SQLiteRepo) PruneFileVersions(ctx context.Context, fileID string, keepM
 	if keepMax < 1 {
 		keepMax = 10
 	}
-	rows, err := r.db.QueryContext(ctx,
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx,
 		`SELECT id, storage_key FROM file_versions
 		 WHERE file_id = ?
 		 ORDER BY created_at DESC, id DESC
@@ -232,8 +238,16 @@ func (r *SQLiteRepo) PruneFileVersions(ctx context.Context, fileID string, keepM
 		keys = append(keys, k)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for _, id := range ids {
-		_, _ = r.db.ExecContext(ctx, `DELETE FROM file_versions WHERE id = ?`, id)
+		if _, err := tx.ExecContext(ctx, `DELETE FROM file_versions WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return keys, nil
 }

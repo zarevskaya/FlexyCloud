@@ -514,22 +514,55 @@ func (r *SQLiteRepo) RestoreFolderTree(ctx context.Context, userID, folderID str
 	return f, nil
 }
 
-func (r *SQLiteRepo) PurgeFile(ctx context.Context, userID, fileID string) (string, error) {
-	var key string
-	err := r.db.QueryRowContext(ctx,
+func (r *SQLiteRepo) PurgeFile(ctx context.Context, userID, fileID string) ([]string, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	var mainKey string
+	err = tx.QueryRowContext(ctx,
 		`SELECT storage_key FROM files WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL`,
 		fileID, userID,
-	).Scan(&key)
+	).Scan(&mainKey)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return nil, ErrNotFound
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM files WHERE id = ? AND user_id = ?`, fileID, userID); err != nil {
-		return "", err
+
+	keys := []string{mainKey}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT storage_key FROM file_versions WHERE file_id = ? AND user_id = ?`,
+		fileID, userID,
+	)
+	if err != nil {
+		return nil, err
 	}
-	return key, nil
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if k != "" && k != mainKey {
+			keys = append(keys, k)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE id = ? AND user_id = ?`, fileID, userID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return keys, nil
 }
 
 func (r *SQLiteRepo) PurgeFolderTree(ctx context.Context, userID, folderID string) ([]string, error) {
@@ -555,8 +588,13 @@ func (r *SQLiteRepo) PurgeFolderTree(ctx context.Context, userID, folderID strin
 			SELECT id FROM folders WHERE id = ? AND user_id = ?
 			UNION ALL
 			SELECT f.id FROM folders f JOIN sub s ON f.parent_id = s.id WHERE f.user_id = ?
+		),
+		del_files(id, storage_key) AS (
+			SELECT id, storage_key FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM sub)
 		)
-		SELECT storage_key FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM sub)`,
+		SELECT storage_key FROM del_files
+		UNION
+		SELECT fv.storage_key FROM file_versions fv WHERE fv.file_id IN (SELECT id FROM del_files)`,
 		folderID, userID, userID, userID,
 	)
 	if err != nil {
@@ -590,7 +628,19 @@ func (r *SQLiteRepo) EmptyTrash(ctx context.Context, userID string) ([]string, e
 	defer tx.Rollback()
 
 	rows, err := tx.QueryContext(ctx,
-		`SELECT storage_key FROM files WHERE user_id = ? AND deleted_at IS NOT NULL`, userID,
+		`WITH RECURSIVE del_folders(id) AS (
+			SELECT id FROM folders WHERE user_id = ? AND deleted_at IS NOT NULL
+			UNION ALL
+			SELECT c.id FROM folders c JOIN del_folders df ON c.parent_id = df.id WHERE c.user_id = ?
+		),
+		del_files(id, storage_key) AS (
+			SELECT id, storage_key FROM files
+			WHERE user_id = ? AND (deleted_at IS NOT NULL OR folder_id IN (SELECT id FROM del_folders))
+		)
+		SELECT storage_key FROM del_files
+		UNION
+		SELECT fv.storage_key FROM file_versions fv WHERE fv.file_id IN (SELECT id FROM del_files)`,
+		userID, userID, userID,
 	)
 	if err != nil {
 		return nil, err

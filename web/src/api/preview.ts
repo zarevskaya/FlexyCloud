@@ -53,13 +53,20 @@ export function getPreviewKind(file: { name: string; mimeType: string }): Previe
   const dot = file.name.lastIndexOf('.');
   const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
 
-  if (mime === 'text/html' || mime === 'image/svg+xml' || ext === '.html' || ext === '.htm' || ext === '.svg') {
+  if (
+    mime === 'text/html' ||
+    mime === 'application/xhtml+xml' ||
+    mime === 'image/svg+xml' ||
+    ext === '.html' ||
+    ext === '.htm' ||
+    ext === '.svg'
+  ) {
     return null;
   }
   if (SAFE_IMAGE_MIMES.has(mime)) return 'image';
   if (SAFE_VIDEO_MIMES.has(mime)) return 'video';
   if (SAFE_AUDIO_MIMES.has(mime)) return 'audio';
-  if (mime === 'application/pdf' || ext === '.pdf') return 'pdf';
+  if (mime === 'application/pdf' || (ext === '.pdf' && (mime === '' || mime === 'application/octet-stream'))) return 'pdf';
   if (
     mime === 'text/plain' ||
     mime === 'text/markdown' ||

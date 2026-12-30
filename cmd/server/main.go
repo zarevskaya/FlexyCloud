@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -59,8 +60,12 @@ func main() {
 		fmt.Printf("\n  Première installation : ouvrez votre navigateur sur le port %d.\n  Code d'installation : %s\n\n", cfg.Port, authMgr.SetupCode())
 	}
 
+	var bgWg sync.WaitGroup
+
 	// Nettoyage périodique des sessions expirées
+	bgWg.Add(1)
 	go func() {
+		defer bgWg.Done()
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()
 		for {
@@ -78,10 +83,16 @@ func main() {
 	handler := api.NewServer(cfg, repo, store, authMgr, logger)
 
 	// Planificateur de synchronisations (S3 / SFTP / WebDAV)
-	go handler.StartSyncScheduler(ctx)
+	bgWg.Add(1)
+	go func() {
+		defer bgWg.Done()
+		handler.StartSyncScheduler(ctx)
+	}()
 
 	// Maintenance périodique : purge auto de la corbeille expirée + élagage anciens logs d'audit
+	bgWg.Add(1)
 	go func() {
+		defer bgWg.Done()
 		handler.RunMaintenance(ctx)
 		ticker := time.NewTicker(1 * time.Hour)
 		defer ticker.Stop()
@@ -128,6 +139,16 @@ func main() {
 		defer cancel()
 		if err := srv.Shutdown(shutCtx); err != nil {
 			logger.Error("arrêt serveur incomplet", "error", err)
+		}
+		doneBg := make(chan struct{})
+		go func() {
+			bgWg.Wait()
+			close(doneBg)
+		}()
+		select {
+		case <-doneBg:
+		case <-time.After(5 * time.Second):
+			logger.Warn("arrêt des tâches de fond expiré")
 		}
 	}
 }

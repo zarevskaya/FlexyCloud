@@ -501,6 +501,9 @@ func (s *Server) davGet(w http.ResponseWriter, r *http.Request, u db.User, segs 
 		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
 	if f.SHA256 != "" {
 		w.Header().Set("ETag", fmt.Sprintf(`"%s"`, f.SHA256))
 	}

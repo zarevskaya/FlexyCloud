@@ -15,7 +15,7 @@ import {
   api,
   NotifyConfigView,
 } from '../api/client';
-import { formatDate } from '../utils/format';
+import { formatDate, isValidHttpUrl } from '../utils/format';
 import {
   DirtySaveBar,
   SettingsCard,
@@ -26,16 +26,6 @@ import {
 interface AntivirusAndNotifyProps {
   onNotify: (type: 'ok' | 'err', text: string) => void;
   onApiError: (err: unknown, fallback: string) => void;
-}
-
-function isValidHttpUrl(raw: string): boolean {
-  if (!raw.trim()) return true;
-  try {
-    const u = new URL(raw.trim());
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 export function AntivirusSettingsCard({ onNotify, onApiError }: AntivirusAndNotifyProps) {
@@ -317,6 +307,18 @@ export function AntivirusSettingsCard({ onNotify, onApiError }: AntivirusAndNoti
                   size="sm"
                   checked={cfg.scanOnUpload}
                   onChange={(v) => setCfg((c) => ({ ...c, scanOnUpload: v }))}
+                />
+              }
+            />
+            <SettingsRow
+              title="Mode strict si ClamAV est indisponible (fail-closed)"
+              description="Bloque les téléversements si l’analyse échoue ou expire (par défaut : autorisé avec avertissement)."
+              control={
+                <SettingsSwitch
+                  size="sm"
+                  checked={!!cfg.failClosed}
+                  disabled={!cfg.scanOnUpload}
+                  onChange={(v) => setCfg((c) => ({ ...c, failClosed: v }))}
                 />
               }
             />

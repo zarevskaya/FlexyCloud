@@ -1,14 +1,12 @@
 package api
 
 import (
-	"archive/zip"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -179,6 +177,10 @@ func (s *Server) handleBatchMove(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sélection vide ou trop grande"})
 		return
 	}
+	if !body.TargetFolderID.Set {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "targetFolderId requis"})
+		return
+	}
 
 	var target *string
 	if body.TargetFolderID.Value != nil {
@@ -320,44 +322,5 @@ func (s *Server) handleBatchArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="selection.zip"`)
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-
-	zw := zip.NewWriter(w)
-	defer zw.Close()
-
-	for _, entry := range entries {
-		if entry.IsDir {
-			_, _ = zw.CreateHeader(&zip.FileHeader{
-				Name:     entry.RelPath,
-				Method:   zip.Store,
-				Modified: time.Unix(entry.CreatedAt, 0),
-			})
-			continue
-		}
-		rc, info, err := s.store.Get(r.Context(), entry.StorageKey)
-		if err != nil {
-			continue
-		}
-		method := zip.Store
-		if shouldDeflate(entry.MimeType) {
-			method = zip.Deflate
-		}
-		fw, err := zw.CreateHeader(&zip.FileHeader{
-			Name:     entry.RelPath,
-			Method:   method,
-			Modified: info.ModTime,
-		})
-		if err != nil {
-			_ = rc.Close()
-			return
-		}
-		_, copyErr := io.Copy(fw, rc)
-		_ = rc.Close()
-		if copyErr != nil {
-			return
-		}
-	}
+	s.streamZipArchive(w, r, "selection.zip", entries, false)
 }

@@ -25,10 +25,15 @@ func (r *SQLiteRepo) PurgeExpiredTrash(ctx context.Context, cutoffUnix int64) ([
 			SELECT id FROM folders WHERE deleted_at IS NOT NULL AND deleted_at <= ?
 			UNION ALL
 			SELECT c.id FROM folders c JOIN expired_folders ef ON c.parent_id = ef.id
+		),
+		del_files(id, storage_key) AS (
+			SELECT id, storage_key FROM files
+			WHERE (deleted_at IS NOT NULL AND deleted_at <= ?)
+			   OR folder_id IN (SELECT id FROM expired_folders)
 		)
-		SELECT DISTINCT storage_key FROM files
-		WHERE (deleted_at IS NOT NULL AND deleted_at <= ?)
-		   OR folder_id IN (SELECT id FROM expired_folders)`,
+		SELECT storage_key FROM del_files
+		UNION
+		SELECT fv.storage_key FROM file_versions fv WHERE fv.file_id IN (SELECT id FROM del_files)`,
 		cutoffUnix, cutoffUnix,
 	)
 	if err != nil {
@@ -79,12 +84,17 @@ func (r *SQLiteRepo) PurgeExpiredTrashForUser(ctx context.Context, userID string
 			SELECT id FROM folders WHERE user_id = ? AND deleted_at IS NOT NULL AND deleted_at <= ?
 			UNION ALL
 			SELECT c.id FROM folders c JOIN expired_folders ef ON c.parent_id = ef.id
+		),
+		del_files(id, storage_key) AS (
+			SELECT id, storage_key FROM files
+			WHERE user_id = ? AND (
+				(deleted_at IS NOT NULL AND deleted_at <= ?)
+				OR folder_id IN (SELECT id FROM expired_folders)
+			)
 		)
-		SELECT DISTINCT storage_key FROM files
-		WHERE user_id = ? AND (
-			(deleted_at IS NOT NULL AND deleted_at <= ?)
-			OR folder_id IN (SELECT id FROM expired_folders)
-		)`,
+		SELECT storage_key FROM del_files
+		UNION
+		SELECT fv.storage_key FROM file_versions fv WHERE fv.file_id IN (SELECT id FROM del_files)`,
 		userID, cutoffUnix, userID, cutoffUnix,
 	)
 	if err != nil {
@@ -123,8 +133,8 @@ func (r *SQLiteRepo) PurgeExpiredTrashForUser(ctx context.Context, userID string
 
 // ListAllActiveFiles retourne tous les fichiers actifs (hors corbeille) pour l'analyse antivirus programmée.
 func (r *SQLiteRepo) ListAllActiveFiles(ctx context.Context) ([]FileRecord, error) {
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, user_id, folder_id, storage_key, name, size, mime_type, sha256, created_at
+	rows, err := r.readDB().QueryContext(ctx,
+		`SELECT id, user_id, folder_id, storage_key, name, size, mime_type, sha256, is_starred, created_at
 		 FROM files
 		 WHERE deleted_at IS NULL
 		 ORDER BY created_at DESC`,
@@ -136,9 +146,37 @@ func (r *SQLiteRepo) ListAllActiveFiles(ctx context.Context) ([]FileRecord, erro
 	out := []FileRecord{}
 	for rows.Next() {
 		var f FileRecord
-		if err := rows.Scan(&f.ID, &f.UserID, &f.FolderID, &f.StorageKey, &f.Name, &f.Size, &f.MimeType, &f.SHA256, &f.CreatedAt); err != nil {
+		var starred int
+		if err := rows.Scan(&f.ID, &f.UserID, &f.FolderID, &f.StorageKey, &f.Name, &f.Size, &f.MimeType, &f.SHA256, &starred, &f.CreatedAt); err != nil {
 			return nil, err
 		}
+		f.Starred = starred == 1
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// ListUserActiveFiles retourne uniquement les fichiers actifs d'un utilisateur donné (filtré côté SQL).
+func (r *SQLiteRepo) ListUserActiveFiles(ctx context.Context, userID string) ([]FileRecord, error) {
+	rows, err := r.readDB().QueryContext(ctx,
+		`SELECT id, user_id, folder_id, storage_key, name, size, mime_type, sha256, is_starred, created_at
+		 FROM files
+		 WHERE user_id = ? AND deleted_at IS NULL
+		 ORDER BY created_at DESC`,
+		userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []FileRecord{}
+	for rows.Next() {
+		var f FileRecord
+		var starred int
+		if err := rows.Scan(&f.ID, &f.UserID, &f.FolderID, &f.StorageKey, &f.Name, &f.Size, &f.MimeType, &f.SHA256, &starred, &f.CreatedAt); err != nil {
+			return nil, err
+		}
+		f.Starred = starred == 1
 		out = append(out, f)
 	}
 	return out, rows.Err()

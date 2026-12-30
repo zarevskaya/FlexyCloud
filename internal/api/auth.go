@@ -151,6 +151,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if body.Username != "" {
 			s.limiter.Release(acctKey)
 		}
+		if errors.Is(err, auth.ErrAuthBusy) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "erreur interne"})
 		return
 	}

@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,6 +20,7 @@ import (
 
 	"cloud/internal/auth"
 	"cloud/internal/db"
+	"cloud/internal/netguard"
 )
 
 type OIDCConfig struct {
@@ -99,36 +98,9 @@ func (s *Server) publicOIDCStatus(ctx context.Context) map[string]any {
 }
 
 func newOIDCHTTPClient() *http.Client {
-	dialer := &net.Dialer{Timeout: 8 * time.Second}
-	blocked := []netip.Prefix{
-		netip.MustParsePrefix("169.254.0.0/16"),
-		netip.MustParsePrefix("fe80::/10"),
-		netip.MustParsePrefix("fd00:ec2::254/128"),
-	}
 	return &http.Client{
-		Timeout: 12 * time.Second,
-		Transport: &http.Transport{
-			Proxy: nil,
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-				if err != nil || len(ips) == 0 {
-					return nil, errors.New("résolution DNS OIDC impossible")
-				}
-				for _, ip := range ips {
-					u := ip.Unmap()
-					for _, p := range blocked {
-						if p.Contains(u) {
-							return nil, errors.New("adresse OIDC bloquée par sécurité")
-						}
-					}
-				}
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].Unmap().String(), port))
-			},
-		},
+		Timeout:   12 * time.Second,
+		Transport: netguard.SharedTransport(false),
 	}
 }
 
@@ -193,6 +165,11 @@ func redirectOIDCError(w http.ResponseWriter, r *http.Request, msg string) {
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 	if s.auth.SetupPending() {
 		redirectOIDCError(w, r, "Installation initiale non terminée.")
+		return
+	}
+	ip := s.clientIP(r)
+	if !s.limiter.Reserve("oidc:" + ip) {
+		redirectOIDCError(w, r, "Trop de tentatives SSO, réessayez plus tard.")
 		return
 	}
 	cfg := s.loadOIDCConfig(r.Context())
@@ -340,6 +317,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	var tokenRes struct {
 		AccessToken string `json:"access_token"`
+		IDToken     string `json:"id_token"`
 		Error       string `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(tResp.Body, 256*1024)).Decode(&tokenRes)
@@ -347,6 +325,21 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	if tResp.StatusCode >= 300 || tokenRes.AccessToken == "" {
 		redirectOIDCError(w, r, "Jeton SSO refusé par le fournisseur.")
 		return
+	}
+	// Vérifie le nonce OIDC si un id_token JWT est fourni (protection anti-rejeu)
+	if tokenRes.IDToken != "" && pending.Nonce != "" {
+		jwtParts := strings.Split(tokenRes.IDToken, ".")
+		if len(jwtParts) == 3 {
+			if rawPayload, decErr := base64.RawURLEncoding.DecodeString(jwtParts[1]); decErr == nil {
+				var claims struct {
+					Nonce string `json:"nonce"`
+				}
+				if json.Unmarshal(rawPayload, &claims) == nil && claims.Nonce != "" && claims.Nonce != pending.Nonce {
+					redirectOIDCError(w, r, "Nonce SSO invalide.")
+					return
+				}
+			}
+		}
 	}
 
 	uReq, err := http.NewRequestWithContext(ctx, http.MethodGet, doc.UserinfoEndpoint, nil)

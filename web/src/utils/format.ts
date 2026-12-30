@@ -27,3 +27,13 @@ export function formatDate(unixSeconds: number): string {
     minute: '2-digit',
   }).format(d);
 }
+
+export function isValidHttpUrl(raw: string): boolean {
+  if (!raw.trim()) return true;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

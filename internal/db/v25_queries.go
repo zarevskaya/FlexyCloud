@@ -97,7 +97,12 @@ func (r *SQLiteRepo) DeleteUserAndCollectKeys(ctx context.Context, userID string
 		return nil, err
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT storage_key FROM files WHERE user_id = ?`, userID)
+	rows, err := tx.QueryContext(ctx,
+		`SELECT storage_key FROM files WHERE user_id = ?
+		 UNION
+		 SELECT storage_key FROM file_versions WHERE user_id = ?`,
+		userID, userID,
+	)
 	if err != nil {
 		return nil, err
 	}

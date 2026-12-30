@@ -1,7 +1,6 @@
 package api
 
 import (
-	"archive/zip"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,7 +8,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"io"
 	"mime"
 	"net/http"
 	"regexp"
@@ -399,61 +397,14 @@ func (s *Server) handlePublicShareDownload(w http.ResponseWriter, r *http.Reques
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "dossier introuvable"})
 			return
 		}
-		if shouldCount {
-			if err := s.repo.IncrementShareDownloads(r.Context(), sh.ID); err != nil {
-				writeJSON(w, http.StatusGone, map[string]string{"error": "la limite de téléchargements de ce lien a été atteinte"})
-				return
-			}
-			uid := sh.UserID
-			s.audit(r, &uid, "public", "share.access", folder.Name+".zip", true)
+		// Une archive ZIP de dossier ne supporte pas les requêtes Range : chaque téléchargement doit toujours être comptabilisé.
+		if err := s.repo.IncrementShareDownloads(r.Context(), sh.ID); err != nil {
+			writeJSON(w, http.StatusGone, map[string]string{"error": "la limite de téléchargements de ce lien a été atteinte"})
+			return
 		}
-		cd := mime.FormatMediaType("attachment", map[string]string{"filename": folder.Name + ".zip"})
-		if cd == "" {
-			cd = `attachment; filename="archive.zip"`
-		}
-		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", cd)
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusOK)
-
-		zw := zip.NewWriter(w)
-		defer zw.Close()
-		for _, entry := range entries {
-			safePath := sanitizeZipPath(entry.RelPath)
-			if safePath == "" {
-				continue
-			}
-			if entry.IsDir {
-				_, _ = zw.CreateHeader(&zip.FileHeader{
-					Name:     safePath + "/",
-					Method:   zip.Store,
-					Modified: time.Unix(entry.CreatedAt, 0),
-				})
-				continue
-			}
-			rc, info, err := s.store.Get(r.Context(), entry.StorageKey)
-			if err != nil {
-				continue
-			}
-			method := zip.Store
-			if shouldDeflate(entry.MimeType) {
-				method = zip.Deflate
-			}
-			fw, err := zw.CreateHeader(&zip.FileHeader{
-				Name:     safePath,
-				Method:   method,
-				Modified: info.ModTime,
-			})
-			if err != nil {
-				_ = rc.Close()
-				return
-			}
-			_, copyErr := io.Copy(fw, rc)
-			_ = rc.Close()
-			if copyErr != nil {
-				return
-			}
-		}
+		uid := sh.UserID
+		s.audit(r, &uid, "public", "share.access", folder.Name+".zip", true)
+		s.streamZipArchive(w, r, folder.Name+".zip", entries, true)
 		return
 	}
 

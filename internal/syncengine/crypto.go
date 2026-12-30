@@ -19,7 +19,9 @@ import (
 )
 
 const (
-	fxcMagic      = "FXC1"
+	fxcMagicV1    = "FXC1"
+	fxcMagicV2    = "FXC2"
+	fxcMagic      = fxcMagicV2
 	fxcHeaderSize = 4 + 12 // magic + 12-byte base nonce
 	fxcChunkSize  = 64 * 1024
 	fxcTagSize    = 16
@@ -79,23 +81,34 @@ func chunkNonce(baseNonce []byte, idx uint64) []byte {
 	return n
 }
 
-func chunkAAD(idx uint64) []byte {
-	var aad [12]byte
-	copy(aad[:4], fxcMagic)
-	binary.BigEndian.PutUint64(aad[4:], idx)
+func chunkAAD(version int, idx uint64, final bool) []byte {
+	if version == 1 {
+		var aad [12]byte
+		copy(aad[:4], fxcMagicV1)
+		binary.BigEndian.PutUint64(aad[4:], idx)
+		return aad[:]
+	}
+	var aad [13]byte
+	copy(aad[:4], fxcMagicV2)
+	binary.BigEndian.PutUint64(aad[4:12], idx)
+	if final {
+		aad[12] = 1
+	}
 	return aad[:]
 }
 
-// EncryptReader chiffre un flux en streaming par blocs de 64 KiB en AES-256-GCM (format FXC1).
+// EncryptReader chiffre un flux en streaming par blocs de 64 KiB en AES-256-GCM (format FXC2 avec fin authentifiée).
 type EncryptReader struct {
-	src       io.Reader
-	gcm       cipher.AEAD
-	baseNonce []byte
-	chunkIdx  uint64
-	buf       bytes.Buffer
-	plainBuf  []byte
-	eof       bool
-	emitted0  bool
+	src        io.Reader
+	gcm        cipher.AEAD
+	baseNonce  []byte
+	chunkIdx   uint64
+	buf        bytes.Buffer
+	plainBuf   []byte
+	pending    byte
+	hasPending bool
+	eof        bool
+	emitted0   bool
 }
 
 func NewEncryptReader(src io.Reader, key []byte) (*EncryptReader, error) {
@@ -132,42 +145,64 @@ func (r *EncryptReader) Read(p []byte) (int, error) {
 	if r.eof {
 		return 0, io.EOF
 	}
-	n, err := io.ReadFull(r.src, r.plainBuf)
+	offset := 0
+	if r.hasPending {
+		r.plainBuf[0] = r.pending
+		r.hasPending = false
+		offset = 1
+	}
+	nRead, err := io.ReadFull(r.src, r.plainBuf[offset:])
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return 0, err
 	}
+	n := offset + nRead
 	if n == 0 {
 		r.eof = true
 		if r.chunkIdx == 0 && !r.emitted0 {
-			// Fichier vide : émet 1 bloc vide authentifié
+			// Fichier vide : émet 1 bloc vide authentifié marqué final
 			r.emitted0 = true
-			r.emitChunk(nil)
+			r.emitChunk(nil, true)
 			return r.buf.Read(p)
 		}
 		return 0, io.EOF
 	}
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	isFinal := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	if !isFinal && n == len(r.plainBuf) {
+		var peek [1]byte
+		pn, perr := io.ReadFull(r.src, peek[:])
+		if pn == 1 {
+			r.pending = peek[0]
+			r.hasPending = true
+		} else if errors.Is(perr, io.EOF) {
+			isFinal = true
+		} else if perr != nil {
+			return 0, perr
+		}
+	}
+	if isFinal {
 		r.eof = true
 	}
-	r.emitChunk(r.plainBuf[:n])
+	r.emitChunk(r.plainBuf[:n], isFinal)
 	return r.buf.Read(p)
 }
 
-func (r *EncryptReader) emitChunk(plain []byte) {
+func (r *EncryptReader) emitChunk(plain []byte, final bool) {
 	var lenBuf [4]byte
 	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(plain)))
-	ct := r.gcm.Seal(nil, chunkNonce(r.baseNonce, r.chunkIdx), plain, chunkAAD(r.chunkIdx))
+	ct := r.gcm.Seal(nil, chunkNonce(r.baseNonce, r.chunkIdx), plain, chunkAAD(2, r.chunkIdx, final))
 	r.buf.Write(lenBuf[:])
 	r.buf.Write(ct)
 	r.chunkIdx++
 }
 
-// DecryptReader déchiffre un flux FXC1 en streaming par blocs de 64 KiB.
+// DecryptReader déchiffre un flux FXC1 ou FXC2 en streaming par blocs de 64 KiB.
 type DecryptReader struct {
 	src        io.Reader
 	gcm        cipher.AEAD
 	baseNonce  []byte
 	headerRead bool
+	version    int
+	sawFinal   bool
 	chunkIdx   uint64
 	buf        bytes.Buffer
 	eof        bool
@@ -202,7 +237,12 @@ func (r *DecryptReader) Read(p []byte) (int, error) {
 			if _, err := io.ReadFull(r.src, hdr); err != nil {
 				return 0, ErrInvalidCiphertext
 			}
-			if string(hdr[:4]) != fxcMagic {
+			switch string(hdr[:4]) {
+			case fxcMagicV1:
+				r.version = 1
+			case fxcMagicV2:
+				r.version = 2
+			default:
 				return 0, ErrInvalidCiphertext
 			}
 			copy(r.baseNonce, hdr[4:])
@@ -211,13 +251,17 @@ func (r *DecryptReader) Read(p []byte) (int, error) {
 		var lenBuf [4]byte
 		_, err := io.ReadFull(r.src, lenBuf[:])
 		if errors.Is(err, io.EOF) {
-			if r.chunkIdx == 0 {
+			if r.chunkIdx == 0 || (r.version == 2 && !r.sawFinal) {
 				return 0, ErrInvalidCiphertext
 			}
 			r.eof = true
 			return 0, io.EOF
 		}
 		if err != nil {
+			return 0, ErrInvalidCiphertext
+		}
+		if r.sawFinal {
+			// Données excédentaires après le bloc final authentifié
 			return 0, ErrInvalidCiphertext
 		}
 		plainLen := binary.BigEndian.Uint32(lenBuf[:])
@@ -228,13 +272,29 @@ func (r *DecryptReader) Read(p []byte) (int, error) {
 		if _, err := io.ReadFull(r.src, ct); err != nil {
 			return 0, ErrInvalidCiphertext
 		}
-		plain, err := r.gcm.Open(nil, chunkNonce(r.baseNonce, r.chunkIdx), ct, chunkAAD(r.chunkIdx))
-		if err != nil {
-			return 0, ErrWrongKey
+		nonce := chunkNonce(r.baseNonce, r.chunkIdx)
+		var plain []byte
+		if r.version == 1 {
+			plain, err = r.gcm.Open(nil, nonce, ct, chunkAAD(1, r.chunkIdx, false))
+			if err != nil {
+				return 0, ErrWrongKey
+			}
+		} else {
+			plain, err = r.gcm.Open(nil, nonce, ct, chunkAAD(2, r.chunkIdx, false))
+			if err != nil {
+				plain, err = r.gcm.Open(nil, nonce, ct, chunkAAD(2, r.chunkIdx, true))
+				if err != nil {
+					return 0, ErrWrongKey
+				}
+				r.sawFinal = true
+			}
 		}
 		r.chunkIdx++
 		if len(plain) == 0 {
 			// Fichier vide légitime
+			if r.version == 2 && !r.sawFinal {
+				return 0, ErrInvalidCiphertext
+			}
 			r.eof = true
 			return 0, io.EOF
 		}

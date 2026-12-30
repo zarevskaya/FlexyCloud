@@ -3,20 +3,25 @@ package webdavmount
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"cloud/internal/netguard"
+)
+
+// ErrNotFound est retournée lorsque le serveur WebDAV répond HTTP 404.
+var (
+	ErrNotFound = errors.New("ressource WebDAV introuvable")
+	isBlockedIP = netguard.IsBlockedIP
 )
 
 // Config décrit la connexion à un serveur WebDAV externe (Nextcloud, kDrive,
@@ -129,24 +134,8 @@ func New(cfg Config) (*Client, error) {
 	base.Path = basePath
 	base.RawPath = ""
 
-	dialer := &net.Dialer{Timeout: 12 * time.Second, KeepAlive: 30 * time.Second}
-	tr := &http.Transport{
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return safeDialContext(ctx, dialer, network, addr)
-		},
-		TLSClientConfig: &tls.Config{
-			MinVersion:         tls.VersionTLS12,
-			InsecureSkipVerify: v.SkipTLSVerify, //nolint:gosec // opt-in explicite admin pour LAN auto-signé
-		},
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          16,
-		IdleConnTimeout:       60 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
-	}
-
 	httpClient := &http.Client{
-		Transport: tr,
+		Transport: netguard.SharedTransport(v.SkipTLSVerify),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
 				return errors.New("trop de redirections WebDAV")
@@ -168,51 +157,6 @@ func New(cfg Config) (*Client, error) {
 		baseURL: base,
 		http:    httpClient,
 	}, nil
-}
-
-// safeDialContext bloque les adresses de métadonnées cloud (AWS/GCP/Azure/IMDS)
-// tout en autorisant les adresses LAN/loopback utiles en auto-hébergement.
-func safeDialContext(ctx context.Context, d *net.Dialer, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil || len(ips) == 0 {
-		return nil, fmt.Errorf("résolution DNS impossible pour %q", host)
-	}
-	var allowed []netip.Addr
-	for _, ip := range ips {
-		ip = ip.Unmap()
-		if isBlockedIP(ip) {
-			return nil, errors.New("adresse réseau réservée bloquée (protection anti-SSRF)")
-		}
-		allowed = append(allowed, ip)
-	}
-	var lastErr error
-	for _, ip := range allowed {
-		conn, derr := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-		if derr == nil {
-			return conn, nil
-		}
-		lastErr = derr
-	}
-	return nil, lastErr
-}
-
-func isBlockedIP(ip netip.Addr) bool {
-	if !ip.IsValid() || ip.IsUnspecified() || ip.IsMulticast() {
-		return true
-	}
-	// Link-local IPv4 (169.254.0.0/16 — IMDS cloud) & IPv6 (fe80::/10)
-	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
-		return true
-	}
-	// AWS IPv6 IMDS fd00:ec2::254
-	if ip.Is6() && ip.String() == "fd00:ec2::254" {
-		return true
-	}
-	return false
 }
 
 // buildURL construit l'URL distante encodée segment par segment.
@@ -632,7 +576,7 @@ func statusError(code int, action string) error {
 	case http.StatusForbidden:
 		return fmt.Errorf("%s : accès refusé (403)", action)
 	case http.StatusNotFound:
-		return fmt.Errorf("%s : introuvable (404)", action)
+		return fmt.Errorf("%s : %w (404)", action, ErrNotFound)
 	case http.StatusInsufficientStorage:
 		return fmt.Errorf("%s : espace insuffisant sur le serveur WebDAV (507)", action)
 	default:

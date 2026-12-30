@@ -1,21 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, ShieldCheck } from 'lucide-react';
 import { api, OIDCConfigView } from '../api/client';
+import { isValidHttpUrl } from '../utils/format';
 import { DirtySaveBar, SettingsCard, SettingsRow, SettingsSwitch } from './settings/SettingsPrimitives';
 
 interface OIDCSettingsCardProps {
   onNotify: (type: 'ok' | 'err', text: string) => void;
   onApiError: (err: unknown, fallback: string) => void;
-}
-
-function isValidHttpUrl(raw: string): boolean {
-  if (!raw.trim()) return true;
-  try {
-    const u = new URL(raw.trim());
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 export function OIDCSettingsCard({ onNotify, onApiError }: OIDCSettingsCardProps) {
