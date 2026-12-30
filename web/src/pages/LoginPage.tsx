@@ -61,7 +61,7 @@ export function LoginPage({ branding, oidc, onSuccess }: LoginPageProps) {
   return (
     <div
       data-accent={branding.loginAccent || 'sky'}
-      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10"
+      className="cloud-login-scope relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10"
     >
       <AppBackground
         background={branding.loginBackground || (branding.hasLoginBg ? 'custom' : 'aurora')}

@@ -192,7 +192,29 @@ export interface DashboardPreferences {
   adminOverview: boolean;
 }
 
-export type DarkAmbiance = 'graphite' | 'nuit' | 'moka' | 'noir';
+export type DarkAmbiance =
+  | 'graphite'
+  | 'noir'
+  | 'nuit'
+  | 'moka'
+  | 'catppuccin'
+  | 'gruvbox'
+  | 'nord'
+  | 'tokyo'
+  | 'dracula'
+  | 'rose-pine'
+  | 'forest';
+
+export type AccentColor =
+  | 'sky'
+  | 'indigo'
+  | 'violet'
+  | 'emerald'
+  | 'cyan'
+  | 'amber'
+  | 'coral'
+  | 'rose'
+  | 'slate';
 
 export type ProgressFx = 'aucun' | 'shimmer' | 'pulse' | 'rayures' | 'flux' | 'neon';
 
@@ -202,7 +224,7 @@ export type FilesClickBehavior = 'resume' | 'root';
 export interface UserPreferences {
   theme: 'dark' | 'midnight' | 'light' | 'system';
   ambiance: DarkAmbiance;
-  accent: 'sky' | 'violet' | 'emerald' | 'cyan' | 'indigo' | 'amber' | 'rose' | 'slate';
+  accent: 'auto' | AccentColor;
   folderColor: 'accent' | 'amber' | 'sky' | 'violet' | 'emerald' | 'rose' | 'cyan' | 'slate';
   surfaceTint: SurfaceTint;
   density: 'comfortable' | 'compact';
@@ -238,7 +260,7 @@ export interface Branding {
   loginGlow: boolean;
   loginBackground: BackgroundPreset;
   loginAnimation: AnimationPreset;
-  loginAccent: UserPreferences['accent'];
+  loginAccent: AccentColor;
   hasLoginBg: boolean;
   loginBgVersion?: string;
 }

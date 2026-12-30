@@ -107,7 +107,7 @@ func defaultPreferences() UserPreferences {
 	return UserPreferences{
 		Theme:              "dark",
 		Ambiance:           "graphite",
-		Accent:             "sky",
+		Accent:             "auto",
 		FolderColor:        "accent",
 		SurfaceTint:        "default",
 		Density:            "comfortable",
@@ -163,7 +163,16 @@ func normalizeAnimation(v string) string {
 
 func normalizeAccent(v string) string {
 	switch v {
-	case "sky", "violet", "emerald", "cyan", "indigo", "amber", "rose", "slate":
+	case "auto", "sky", "violet", "emerald", "cyan", "indigo", "amber", "coral", "rose", "slate":
+		return v
+	default:
+		return "auto"
+	}
+}
+
+func normalizeLoginAccent(v string) string {
+	switch v {
+	case "sky", "violet", "emerald", "cyan", "indigo", "amber", "coral", "rose", "slate":
 		return v
 	default:
 		return "sky"
@@ -172,7 +181,7 @@ func normalizeAccent(v string) string {
 
 func normalizeAmbiance(v string) string {
 	switch v {
-	case "graphite", "nuit", "moka", "noir":
+	case "graphite", "nuit", "moka", "noir", "catppuccin", "gruvbox", "nord", "tokyo", "dracula", "rose-pine", "forest":
 		return v
 	default:
 		return "graphite"
@@ -633,7 +642,7 @@ func (s *Server) loadBranding(ctx context.Context) Branding {
 		b.LoginAnimation = normalizeAnimation(strings.TrimSpace(v))
 	}
 	if v := strings.TrimSpace(kv["login_accent"]); v != "" {
-		b.LoginAccent = normalizeAccent(v)
+		b.LoginAccent = normalizeLoginAccent(v)
 	}
 	if k := strings.TrimSpace(kv["login_wallpaper_key"]); k != "" {
 		b.HasLoginBg = true
@@ -724,7 +733,7 @@ func (s *Server) handleUpdateBranding(w http.ResponseWriter, r *http.Request) {
 		_ = s.repo.SetAppSetting(r.Context(), "login_animation", normalizeAnimation(*body.LoginAnimation))
 	}
 	if body.LoginAccent != nil {
-		_ = s.repo.SetAppSetting(r.Context(), "login_accent", normalizeAccent(*body.LoginAccent))
+		_ = s.repo.SetAppSetting(r.Context(), "login_accent", normalizeLoginAccent(*body.LoginAccent))
 	}
 	uid := actor.ID
 	s.audit(r, &uid, actor.Username, "admin.branding", "personnalisation instance", true)

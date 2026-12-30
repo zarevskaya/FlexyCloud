@@ -1,11 +1,11 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Cloud, Sliders, Trash2, Upload } from 'lucide-react';
 import {
+  AccentColor,
   AnimationPreset,
   api,
   BackgroundPreset,
   Branding,
-  UserPreferences,
 } from '../../api/client';
 import { ANIMATION_OPTIONS } from '../../utils/theme';
 import { AppBackground } from '../AppBackground';
@@ -44,7 +44,7 @@ export function BrandingSettings({
   const [loginAnimation, setLoginAnimation] = useState<AnimationPreset>(
     branding.loginAnimation || 'aurora-flow',
   );
-  const [loginAccent, setLoginAccent] = useState<UserPreferences['accent']>(
+  const [loginAccent, setLoginAccent] = useState<AccentColor>(
     branding.loginAccent || 'sky',
   );
   const [savingBrand, setSavingBrand] = useState(false);
@@ -159,7 +159,7 @@ export function BrandingSettings({
           {/* Aperçu en direct */}
           <div
             data-accent={loginAccent}
-            className="relative flex h-52 items-center justify-center overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 p-4"
+            className="cloud-login-scope relative flex h-52 items-center justify-center overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 p-4"
           >
             <AppBackground
               contained
@@ -275,7 +275,7 @@ export function BrandingSettings({
               </label>
               <select
                 value={loginAccent}
-                onChange={(e) => setLoginAccent(e.target.value as UserPreferences['accent'])}
+                onChange={(e) => setLoginAccent(e.target.value as AccentColor)}
                 className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
               >
                 {ACCENTS.map((a) => (

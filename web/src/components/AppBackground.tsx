@@ -57,11 +57,11 @@ const METEORS = [
 ];
 
 const BOKEH = [
-  { x: 12, y: 18, size: 170, color: 'var(--cloud-accent-glow)', d: '15s', dl: '0s' },
-  { x: 76, y: 12, size: 220, color: 'var(--cloud-accent-glow-2)', d: '19s', dl: '-4s' },
-  { x: 48, y: 66, size: 200, color: 'var(--cloud-accent-glow)', d: '17s', dl: '-8s' },
-  { x: 84, y: 72, size: 150, color: 'rgba(139, 92, 246, 0.22)', d: '14s', dl: '-2s' },
-  { x: 22, y: 78, size: 180, color: 'rgba(56, 189, 248, 0.18)', d: '21s', dl: '-6s' },
+  { x: 12, y: 18, size: 170, color: 'var(--cloud-ambient-glow)', d: '15s', dl: '0s' },
+  { x: 76, y: 12, size: 220, color: 'var(--cloud-ambient-glow-2)', d: '19s', dl: '-4s' },
+  { x: 48, y: 66, size: 200, color: 'var(--cloud-ambient-glow)', d: '17s', dl: '-8s' },
+  { x: 84, y: 72, size: 150, color: 'var(--cloud-ambient-glow-2)', d: '14s', dl: '-2s' },
+  { x: 22, y: 78, size: 180, color: 'var(--cloud-ambient-glow)', d: '21s', dl: '-6s' },
 ];
 
 const RAIN_COLS = [6, 14, 23, 32, 41, 50, 59, 68, 77, 86, 94];
@@ -117,11 +117,11 @@ function BackgroundLayer({
   const styles: Partial<Record<BackgroundPreset, CSSProperties>> = {
     aurora: {
       backgroundImage:
-        'radial-gradient(ellipse 80% 55% at 20% -10%, var(--cloud-accent-glow), transparent 65%), radial-gradient(ellipse 60% 45% at 85% 10%, var(--cloud-accent-glow-2), transparent 65%)',
+        'radial-gradient(ellipse 80% 55% at 20% -10%, var(--cloud-ambient-glow), transparent 65%), radial-gradient(ellipse 60% 45% at 85% 10%, var(--cloud-ambient-glow-2), transparent 65%)',
     },
     mesh: {
       backgroundImage:
-        'radial-gradient(circle at 12% 18%, var(--cloud-accent-glow), transparent 40%), radial-gradient(circle at 86% 24%, var(--cloud-accent-glow-2), transparent 38%), radial-gradient(circle at 55% 92%, var(--cloud-accent-glow), transparent 45%)',
+        'radial-gradient(circle at 12% 18%, var(--cloud-ambient-glow), transparent 40%), radial-gradient(circle at 86% 24%, var(--cloud-ambient-glow-2), transparent 38%), radial-gradient(circle at 55% 92%, var(--cloud-ambient-glow), transparent 45%)',
     },
     grid: {
       opacity: 0.35,
@@ -147,7 +147,7 @@ function BackgroundLayer({
     },
     dots: {
       backgroundImage:
-        'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px), radial-gradient(ellipse 70% 50% at 50% 0%, var(--cloud-accent-glow), transparent 65%)',
+        'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px), radial-gradient(ellipse 70% 50% at 50% 0%, var(--cloud-ambient-glow), transparent 65%)',
       backgroundSize: '24px 24px, 100% 100%',
     },
   };
@@ -165,11 +165,11 @@ function AnimationLayer({ animation }: { animation: AnimationPreset }) {
       <>
         <div
           className="anim-aurora-1 absolute -top-1/4 -left-1/4 h-[80%] w-[80%] rounded-full blur-3xl"
-          style={{ background: 'radial-gradient(circle, var(--cloud-accent-glow), transparent 70%)' }}
+          style={{ background: 'radial-gradient(circle, var(--cloud-ambient-glow), transparent 70%)' }}
         />
         <div
           className="anim-aurora-2 absolute -right-1/4 -bottom-1/4 h-[75%] w-[75%] rounded-full blur-3xl"
-          style={{ background: 'radial-gradient(circle, var(--cloud-accent-glow-2), transparent 70%)' }}
+          style={{ background: 'radial-gradient(circle, var(--cloud-ambient-glow-2), transparent 70%)' }}
         />
       </>
     );
@@ -364,7 +364,7 @@ function AnimationLayer({ animation }: { animation: AnimationPreset }) {
                 width: `${f.s}px`,
                 height: `${f.s}px`,
                 backgroundColor: 'var(--cloud-snow-color)',
-                boxShadow: '0 0 6px var(--cloud-accent-glow-2)',
+                boxShadow: '0 0 6px var(--cloud-ambient-glow-2)',
                 animationDelay: f.dl,
                 '--d': f.d,
               } as CSSProperties

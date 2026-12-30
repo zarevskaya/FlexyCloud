@@ -188,8 +188,8 @@ func TestV5UnifiedCustomizationParity(t *testing.T) {
 	env := newTestEnv(t, 2<<20)
 	aliceCookies, _ := setupAliceAndBob(t, env)
 
-	// 1. Les 8 accents + 4 ambiances sombres + assombrissement du fond (0..80)
-	for _, acc := range []string{"sky", "violet", "emerald", "cyan", "indigo", "amber", "rose", "slate"} {
+	// 1. Accents (dont auto + coral) + thèmes complets + assombrissement du fond (0..80)
+	for _, acc := range []string{"auto", "sky", "violet", "emerald", "cyan", "indigo", "amber", "coral", "rose", "slate"} {
 		rec := env.doJSON(t, http.MethodPatch, "/api/v1/account/preferences", map[string]any{
 			"accent": acc,
 		}, aliceCookies, "http://example.local")
@@ -205,7 +205,7 @@ func TestV5UnifiedCustomizationParity(t *testing.T) {
 		}
 	}
 
-	for _, amb := range []string{"graphite", "nuit", "moka", "noir"} {
+	for _, amb := range []string{"graphite", "nuit", "moka", "noir", "catppuccin", "gruvbox", "nord", "tokyo", "dracula", "rose-pine", "forest"} {
 		rec := env.doJSON(t, http.MethodPatch, "/api/v1/account/preferences", map[string]any{
 			"ambiance": amb,
 			"bgDim":    25,

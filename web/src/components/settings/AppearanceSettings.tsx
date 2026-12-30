@@ -13,7 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { api, UserPreferences } from '../../api/client';
+import { AccentColor, api, UserPreferences } from '../../api/client';
 import {
   AMBIANCE_OPTIONS,
   ANIMATION_OPTIONS,
@@ -23,6 +23,7 @@ import {
   getMotionMode,
   MotionMode,
   PROGRESS_OPTIONS,
+  resolveEffectiveTheme,
   setMotionMode,
 } from '../../utils/theme';
 import {
@@ -80,14 +81,15 @@ export const THEMES: Array<{
   },
 ];
 
-export const ACCENTS: Array<{ id: UserPreferences['accent']; label: string; swatch: string }> = [
+export const ACCENTS: Array<{ id: AccentColor; label: string; swatch: string }> = [
   { id: 'sky', label: 'Bleu ciel', swatch: '#0ea5e9' },
+  { id: 'indigo', label: 'Indigo', swatch: '#6366f1' },
   { id: 'violet', label: 'Violet', swatch: '#8b5cf6' },
   { id: 'emerald', label: 'Émeraude', swatch: '#10b981' },
   { id: 'cyan', label: 'Turquoise', swatch: '#06b6d4' },
-  { id: 'indigo', label: 'Indigo', swatch: '#6366f1' },
   { id: 'amber', label: 'Ambre', swatch: '#f59e0b' },
-  { id: 'rose', label: 'Corail', swatch: '#f43f5e' },
+  { id: 'coral', label: 'Corail chaud', swatch: '#f97316' },
+  { id: 'rose', label: 'Rose', swatch: '#f43f5e' },
   { id: 'slate', label: 'Graphite', swatch: '#64748b' },
 ];
 
@@ -102,13 +104,13 @@ export const BACKGROUNDS: Array<{
     id: 'aurora',
     label: 'Aurore',
     preview:
-      'radial-gradient(ellipse at 25% 0%, var(--cloud-accent-glow), transparent 70%), radial-gradient(ellipse at 85% 20%, var(--cloud-accent-glow-2), transparent 70%)',
+      'radial-gradient(ellipse at 25% 0%, var(--cloud-ambient-glow), transparent 70%), radial-gradient(ellipse at 85% 20%, var(--cloud-ambient-glow-2), transparent 70%)',
   },
   {
     id: 'mesh',
     label: 'Halo',
     preview:
-      'radial-gradient(circle at 20% 20%, var(--cloud-accent-glow), transparent 55%), radial-gradient(circle at 80% 80%, var(--cloud-accent-glow-2), transparent 55%)',
+      'radial-gradient(circle at 20% 20%, var(--cloud-ambient-glow), transparent 55%), radial-gradient(circle at 80% 80%, var(--cloud-ambient-glow-2), transparent 55%)',
   },
   {
     id: 'sunset',
@@ -145,7 +147,7 @@ export const BACKGROUNDS: Array<{
     id: 'dots',
     label: 'Points',
     preview:
-      'radial-gradient(rgba(148,163,184,0.4) 1px, transparent 1px), radial-gradient(ellipse at 50% 0%, var(--cloud-accent-glow), transparent 70%)',
+      'radial-gradient(rgba(148,163,184,0.4) 1px, transparent 1px), radial-gradient(ellipse at 50% 0%, var(--cloud-ambient-glow), transparent 70%)',
     size: '10px 10px, 100% 100%',
   },
 ];
@@ -279,6 +281,15 @@ export function AppearanceSettings({
     }
   }
 
+  const effectiveMode: 'dark' | 'light' =
+    resolveEffectiveTheme(prefs.theme) === 'light' ? 'light' : 'dark';
+  const effectiveAmbiance = prefs.theme === 'midnight' ? 'noir' : prefs.ambiance || 'graphite';
+  const activeThemeObj =
+    AMBIANCE_OPTIONS.find((a) => a.id === effectiveAmbiance) ?? AMBIANCE_OPTIONS[0];
+  const isAutoAccent = !prefs.accent || prefs.accent === 'auto';
+  const hasFixedSurfaceTint =
+    Boolean(prefs.surfaceTint) && prefs.surfaceTint !== 'default' && prefs.surfaceTint !== 'accent';
+
   return (
     <div className="space-y-5">
       <SectionHeader
@@ -301,7 +312,7 @@ export function AppearanceSettings({
       <SettingsCard
         icon={<Palette className="h-4 w-4" />}
         title="Thème & Couleurs"
-        description="Mode d’affichage, palette sombre, couleur d’accent, surfaces des panneaux et dossiers."
+        description="Mode d’affichage, thème visuel (Sombre & Clair), couleur d’accent, surfaces des panneaux et dossiers."
       >
         <div className="space-y-5">
           {/* Sélecteur de mode visuel */}
@@ -354,54 +365,60 @@ export function AppearanceSettings({
             </div>
           </div>
 
-          {/* Palette sombre */}
-          <div className={prefs.theme === 'light' ? 'opacity-65 transition' : ''}>
+          {/* Thèmes visuels complets (Sombre + Clair) */}
+          <div className="border-t border-slate-800/70 pt-5">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
-              <span>Palette sombre</span>
+              <span>Thème visuel</span>
               <span className="text-[11px] font-normal text-slate-500">
-                {prefs.theme === 'light'
-                  ? 'Cliquer sur une palette bascule en mode Sombre'
-                  : 'Nuance globale du fond et des bordures en mode sombre'}
+                Chaque thème possède sa propre palette {effectiveMode === 'light' ? 'claire' : 'sombre'} et sa couleur d&apos;accent
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
               {AMBIANCE_OPTIONS.map((amb) => {
-                const effectiveAmbiance =
-                  prefs.theme === 'midnight' ? 'noir' : prefs.ambiance || 'graphite';
-                const active = prefs.theme !== 'light' && effectiveAmbiance === amb.id;
+                const active = effectiveAmbiance === amb.id;
+                const pal = amb[effectiveMode];
                 return (
                   <button
                     key={amb.id}
                     type="button"
                     onClick={() =>
                       updatePref(
-                        prefs.theme === 'midnight' || prefs.theme === 'light'
-                          ? { theme: 'dark', ambiance: amb.id }
-                          : { ambiance: amb.id },
+                        prefs.theme === 'midnight'
+                          ? { theme: 'dark', ambiance: amb.id, accent: 'auto' }
+                          : { ambiance: amb.id, accent: 'auto' },
                       )
                     }
-                    className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition ${
+                    className={`flex flex-col gap-2 rounded-xl border p-2.5 text-left transition ${
                       active
                         ? 'border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/40'
                         : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="flex h-7 w-7 shrink-0 items-end rounded-lg border p-1"
-                        style={{ backgroundColor: amb.bg, borderColor: amb.border }}
+                    <div
+                      className="flex h-10 w-full items-end gap-1.5 overflow-hidden rounded-lg border p-1.5"
+                      style={{ backgroundColor: pal.bg, borderColor: pal.border }}
+                    >
+                      <div
+                        className="flex h-5 flex-1 items-center gap-1 rounded-sm border px-1.5"
+                        style={{ backgroundColor: pal.card, borderColor: pal.border }}
                       >
                         <span
-                          className="h-3 w-full rounded-sm"
-                          style={{ backgroundColor: amb.card }}
+                          className="h-1.5 w-1/2 rounded-full opacity-75"
+                          style={{ backgroundColor: pal.accent }}
                         />
-                      </span>
+                      </div>
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: pal.accent }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-white">{amb.label}</div>
                         <div className="truncate text-[10px] text-slate-400">{amb.desc}</div>
                       </div>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-400" />}
                     </div>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-400" />}
                   </button>
                 );
               })}
@@ -417,6 +434,24 @@ export function AppearanceSettings({
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => updatePref({ accent: 'auto' })}
+                className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  isAutoAccent
+                    ? 'border-sky-500 bg-sky-500/10 text-white ring-1 ring-sky-500/40'
+                    : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                <span
+                  className="flex h-3.5 w-3.5 items-center justify-center rounded-full shadow-xs"
+                  style={{ backgroundColor: activeThemeObj[effectiveMode].accent }}
+                >
+                  {isAutoAccent && <Check className="h-2.5 w-2.5 text-white" />}
+                </span>
+                <span>Du thème (auto)</span>
+              </button>
+
               {ACCENTS.map((a) => {
                 const active = prefs.accent === a.id;
                 return (
@@ -441,6 +476,11 @@ export function AppearanceSettings({
                 );
               })}
             </div>
+            <p className="mt-2 text-[11px] text-slate-500">
+              {isAutoAccent
+                ? `Utilise automatiquement la couleur signature du thème ${activeThemeObj.label}.`
+                : `Surcharge personnalisée active sur les contrôles — l’ambiance lumineuse de fond du thème ${activeThemeObj.label} reste préservée.`}
+            </p>
           </div>
 
           {/* Surface des panneaux */}
@@ -452,22 +492,38 @@ export function AppearanceSettings({
               </span>
             </div>
 
+            {hasFixedSurfaceTint && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                <span>
+                  Une teinte fixe est active et remplace la couleur de carte du thème{' '}
+                  <strong>{activeThemeObj.label}</strong>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updatePref({ surfaceTint: 'default' })}
+                  className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-500/25"
+                >
+                  Repasser en Neutre
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {(
                 [
                   {
                     id: 'default',
                     label: 'Neutre',
-                    desc: 'Suit fidèlement votre palette sombre ou claire.',
+                    desc: 'Suit fidèlement les surfaces du thème choisi.',
                     bg: 'var(--color-slate-900)',
                     border: 'var(--color-slate-700)',
                   },
                   {
                     id: 'accent',
                     label: 'Assortie à l’accent',
-                    desc: 'Infuse subtilement votre couleur d’accent dans les panneaux.',
-                    bg: 'color-mix(in srgb, var(--color-sky-500) 22%, var(--color-slate-900))',
-                    border: 'color-mix(in srgb, var(--color-sky-400) 45%, var(--color-slate-800))',
+                    desc: 'Infuse subtilement la couleur d’accent dans les panneaux.',
+                    bg: 'color-mix(in srgb, var(--color-sky-500) 12%, var(--color-slate-900))',
+                    border: 'color-mix(in srgb, var(--color-sky-400) 28%, var(--color-slate-800))',
                   },
                 ] as const
               ).map((mode) => {

@@ -61,11 +61,421 @@
 :root {
   color-scheme: dark;
   --cloud-card-opacity: 0.9;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
   --cloud-accent-glow: rgba(14, 165, 233, 0.22);
   --cloud-accent-glow-2: rgba(56, 189, 248, 0.14);
+  --cloud-ambient-glow: var(--cloud-accent-glow);
+  --cloud-ambient-glow-2: var(--cloud-accent-glow-2);
 }
 
-/* ---------- Couleurs d'accent dynamiques ---------- */
+/* ---------- Thème Clair (base par défaut : Graphite clair) ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --color-slate-950: #f1f5f9;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-400: #475569;
+  --color-slate-300: #334155;
+  --color-slate-200: #1e293b;
+  --color-slate-100: #0f172a;
+  --color-sky-300: #38bdf8;
+  --color-sky-400: #0284c7;
+  --color-sky-500: #0369a1;
+  --cloud-accent-glow: rgba(2, 132, 199, 0.16);
+  --cloud-accent-glow-2: rgba(56, 189, 248, 0.12);
+}
+
+/* ---------- Thèmes complets (Sombre + déclinaison Claire assortie) ---------- */
+
+/* OLED Noir pur / Contraste pur */
+[data-theme="dark"][data-bg="noir"] {
+  --color-slate-950: #000000;
+  --color-slate-900: #0a0a0c;
+  --color-slate-800: #1c1c21;
+  --color-slate-700: #2e2e36;
+  --color-slate-600: #52525b;
+  --color-slate-500: #71717a;
+  --color-slate-400: #a1a1aa;
+  --color-slate-300: #d4d4d8;
+  --color-slate-200: #e4e4e7;
+  --color-slate-100: #fafafa;
+}
+[data-theme="light"][data-bg="noir"] {
+  --color-slate-950: #ffffff;
+  --color-slate-900: #fafafa;
+  --color-slate-800: #e4e4e7;
+  --color-slate-700: #d4d4d8;
+  --color-slate-600: #a1a1aa;
+  --color-slate-500: #71717a;
+  --color-slate-400: #52525b;
+  --color-slate-300: #3f3f46;
+  --color-slate-200: #27272a;
+  --color-slate-100: #09090b;
+}
+
+/* Nuit polaire */
+[data-theme="dark"][data-bg="nuit"] {
+  --color-slate-950: #070b14;
+  --color-slate-900: #0d1526;
+  --color-slate-800: #1b2842;
+  --color-slate-700: #2a3c5e;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --cloud-accent-glow: rgba(14, 165, 233, 0.22);
+  --cloud-accent-glow-2: rgba(56, 189, 248, 0.14);
+  --cloud-ambient-glow: rgba(14, 165, 233, 0.20);
+  --cloud-ambient-glow-2: rgba(99, 102, 241, 0.14);
+}
+[data-theme="light"][data-bg="nuit"] {
+  --color-slate-950: #edf2f9;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #d8e3f2;
+  --color-slate-700: #bdcee6;
+  --color-slate-400: #465874;
+  --color-slate-300: #2f405c;
+  --color-slate-100: #0f1c33;
+  --color-sky-300: #38bdf8;
+  --color-sky-400: #0284c7;
+  --color-sky-500: #0369a1;
+  --cloud-ambient-glow: rgba(2, 132, 199, 0.15);
+  --cloud-ambient-glow-2: rgba(99, 102, 241, 0.10);
+}
+
+/* Moka / Espresso Café (brun chaud & crème) */
+[data-theme="dark"][data-bg="moka"] {
+  --color-slate-950: #140f0c;
+  --color-slate-900: #1f1713;
+  --color-slate-800: #33261f;
+  --color-slate-700: #4a372d;
+  --color-slate-600: #6e584c;
+  --color-slate-500: #917a6c;
+  --color-slate-400: #b9a496;
+  --color-slate-300: #d6c5b9;
+  --color-slate-200: #e9dcd2;
+  --color-slate-100: #f3e8df;
+  --color-sky-300: #eec09a;
+  --color-sky-400: #e3a778;
+  --color-sky-500: #d4915e;
+  --cloud-accent-glow: rgba(212, 145, 94, 0.24);
+  --cloud-accent-glow-2: rgba(180, 110, 62, 0.16);
+  --cloud-ambient-glow: rgba(200, 132, 80, 0.22);
+  --cloud-ambient-glow-2: rgba(156, 90, 52, 0.15);
+}
+[data-theme="light"][data-bg="moka"] {
+  --color-slate-950: #f6f0e9;
+  --color-slate-900: #fffbf6;
+  --color-slate-800: #e7dcd0;
+  --color-slate-700: #d5c4b3;
+  --color-slate-600: #a89383;
+  --color-slate-500: #877163;
+  --color-slate-400: #756054;
+  --color-slate-300: #554338;
+  --color-slate-200: #3f3027;
+  --color-slate-100: #2d211a;
+  --color-sky-300: #d4915e;
+  --color-sky-400: #b87342;
+  --color-sky-500: #a46234;
+  --cloud-accent-glow: rgba(164, 98, 52, 0.18);
+  --cloud-accent-glow-2: rgba(212, 155, 106, 0.14);
+  --cloud-ambient-glow: rgba(184, 115, 66, 0.16);
+  --cloud-ambient-glow-2: rgba(212, 155, 106, 0.13);
+}
+
+/* Catppuccin (Mocha sombre / Latte clair) */
+[data-theme="dark"][data-bg="catppuccin"] {
+  --color-slate-950: #181825;
+  --color-slate-900: #1e1e2e;
+  --color-slate-800: #313244;
+  --color-slate-700: #45475a;
+  --color-slate-600: #6c7086;
+  --color-slate-500: #7f849c;
+  --color-slate-400: #a6adc8;
+  --color-slate-300: #bac2de;
+  --color-slate-200: #cdd6f4;
+  --color-slate-100: #e6ecff;
+  --color-sky-300: #dfc3fa;
+  --color-sky-400: #cba6f7;
+  --color-sky-500: #b48ef0;
+  --cloud-accent-glow: rgba(203, 166, 247, 0.24);
+  --cloud-accent-glow-2: rgba(137, 180, 250, 0.15);
+  --cloud-ambient-glow: rgba(203, 166, 247, 0.20);
+  --cloud-ambient-glow-2: rgba(137, 180, 250, 0.14);
+}
+[data-theme="light"][data-bg="catppuccin"] {
+  --color-slate-950: #eff1f5;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #dce0e8;
+  --color-slate-700: #ccd0da;
+  --color-slate-600: #9ca0b0;
+  --color-slate-500: #7c7f93;
+  --color-slate-400: #6c6f85;
+  --color-slate-300: #5c5f77;
+  --color-slate-200: #4c4f69;
+  --color-slate-100: #3b3e54;
+  --color-sky-300: #a76df5;
+  --color-sky-400: #8839ef;
+  --color-sky-500: #722ed1;
+  --cloud-accent-glow: rgba(136, 57, 239, 0.16);
+  --cloud-accent-glow-2: rgba(30, 102, 245, 0.12);
+  --cloud-ambient-glow: rgba(136, 57, 239, 0.14);
+  --cloud-ambient-glow-2: rgba(30, 102, 245, 0.10);
+}
+
+/* Gruvbox (terreux & ambré) */
+[data-theme="dark"][data-bg="gruvbox"] {
+  --color-slate-950: #1d2021;
+  --color-slate-900: #282828;
+  --color-slate-800: #3c3836;
+  --color-slate-700: #504945;
+  --color-slate-600: #665c54;
+  --color-slate-500: #928374;
+  --color-slate-400: #bdae93;
+  --color-slate-300: #d5c4a1;
+  --color-slate-200: #ebdbb2;
+  --color-slate-100: #fbf1c7;
+  --color-sky-300: #fcd667;
+  --color-sky-400: #fabd2f;
+  --color-sky-500: #d79921;
+  --cloud-accent-glow: rgba(250, 189, 47, 0.22);
+  --cloud-accent-glow-2: rgba(214, 93, 14, 0.15);
+  --cloud-ambient-glow: rgba(215, 153, 33, 0.20);
+  --cloud-ambient-glow-2: rgba(214, 93, 14, 0.14);
+}
+[data-theme="light"][data-bg="gruvbox"] {
+  --color-slate-950: #fbf1c7;
+  --color-slate-900: #fdf6d7;
+  --color-slate-800: #ebdbb2;
+  --color-slate-700: #d5c4a1;
+  --color-slate-600: #a89984;
+  --color-slate-500: #7c6f64;
+  --color-slate-400: #665c54;
+  --color-slate-300: #504945;
+  --color-slate-200: #3c3836;
+  --color-slate-100: #282828;
+  --color-sky-300: #d79921;
+  --color-sky-400: #b57614;
+  --color-sky-500: #9d630c;
+  --cloud-accent-glow: rgba(181, 118, 20, 0.18);
+  --cloud-accent-glow-2: rgba(175, 58, 3, 0.12);
+  --cloud-ambient-glow: rgba(181, 118, 20, 0.15);
+  --cloud-ambient-glow-2: rgba(175, 58, 3, 0.11);
+}
+
+/* Nord (Polar Night / Snow Storm) */
+[data-theme="dark"][data-bg="nord"] {
+  --color-slate-950: #242933;
+  --color-slate-900: #2e3440;
+  --color-slate-800: #3b4252;
+  --color-slate-700: #4c566a;
+  --color-slate-600: #66738c;
+  --color-slate-500: #818fa8;
+  --color-slate-400: #aeb8cb;
+  --color-slate-300: #d8dee9;
+  --color-slate-200: #e5e9f0;
+  --color-slate-100: #eceff4;
+  --color-sky-300: #a3d5e2;
+  --color-sky-400: #88c0d0;
+  --color-sky-500: #5e81ac;
+  --cloud-accent-glow: rgba(136, 192, 208, 0.24);
+  --cloud-accent-glow-2: rgba(129, 161, 193, 0.16);
+  --cloud-ambient-glow: rgba(136, 192, 208, 0.20);
+  --cloud-ambient-glow-2: rgba(180, 142, 173, 0.14);
+}
+[data-theme="light"][data-bg="nord"] {
+  --color-slate-950: #eceff4;
+  --color-slate-900: #f8fafc;
+  --color-slate-800: #d8dee9;
+  --color-slate-700: #c5cedd;
+  --color-slate-600: #8d9ab2;
+  --color-slate-500: #62708a;
+  --color-slate-400: #4c566a;
+  --color-slate-300: #3b4252;
+  --color-slate-200: #2e3440;
+  --color-slate-100: #242933;
+  --color-sky-300: #81a1c1;
+  --color-sky-400: #5e81ac;
+  --color-sky-500: #4c6d96;
+  --cloud-accent-glow: rgba(94, 129, 172, 0.17);
+  --cloud-accent-glow-2: rgba(136, 192, 208, 0.14);
+  --cloud-ambient-glow: rgba(94, 129, 172, 0.15);
+  --cloud-ambient-glow-2: rgba(136, 192, 208, 0.13);
+}
+
+/* Tokyo Night (Night / Day) */
+[data-theme="dark"][data-bg="tokyo"] {
+  --color-slate-950: #16161e;
+  --color-slate-900: #1a1b26;
+  --color-slate-800: #292e42;
+  --color-slate-700: #3b4261;
+  --color-slate-600: #565f89;
+  --color-slate-500: #737aa2;
+  --color-slate-400: #9aa5ce;
+  --color-slate-300: #a9b1d6;
+  --color-slate-200: #c0caf5;
+  --color-slate-100: #dce3ff;
+  --color-sky-300: #a3c0fc;
+  --color-sky-400: #7aa2f7;
+  --color-sky-500: #5d87e8;
+  --cloud-accent-glow: rgba(122, 162, 247, 0.24);
+  --cloud-accent-glow-2: rgba(187, 154, 247, 0.16);
+  --cloud-ambient-glow: rgba(122, 162, 247, 0.20);
+  --cloud-ambient-glow-2: rgba(187, 154, 247, 0.14);
+}
+[data-theme="light"][data-bg="tokyo"] {
+  --color-slate-950: #e1e2e7;
+  --color-slate-900: #f4f5f9;
+  --color-slate-800: #cfd2dc;
+  --color-slate-700: #b9bdd0;
+  --color-slate-600: #8990b3;
+  --color-slate-500: #68709a;
+  --color-slate-400: #565f89;
+  --color-slate-300: #414868;
+  --color-slate-200: #343b58;
+  --color-slate-100: #24283b;
+  --color-sky-300: #5a9cf5;
+  --color-sky-400: #2e7de9;
+  --color-sky-500: #1d64c8;
+  --cloud-accent-glow: rgba(46, 125, 233, 0.16);
+  --cloud-accent-glow-2: rgba(152, 84, 241, 0.12);
+  --cloud-ambient-glow: rgba(46, 125, 233, 0.14);
+  --cloud-ambient-glow-2: rgba(152, 84, 241, 0.10);
+}
+
+/* Dracula */
+[data-theme="dark"][data-bg="dracula"] {
+  --color-slate-950: #21222c;
+  --color-slate-900: #282a36;
+  --color-slate-800: #383b4d;
+  --color-slate-700: #4a4e69;
+  --color-slate-600: #6272a4;
+  --color-slate-500: #808db8;
+  --color-slate-400: #b0b6d0;
+  --color-slate-300: #d5d8e6;
+  --color-slate-200: #eceef5;
+  --color-slate-100: #f8f8f2;
+  --color-sky-300: #d6b8ff;
+  --color-sky-400: #bd93f9;
+  --color-sky-500: #9f70e6;
+  --cloud-accent-glow: rgba(189, 147, 249, 0.25);
+  --cloud-accent-glow-2: rgba(255, 121, 198, 0.15);
+  --cloud-ambient-glow: rgba(189, 147, 249, 0.20);
+  --cloud-ambient-glow-2: rgba(255, 121, 198, 0.13);
+}
+[data-theme="light"][data-bg="dracula"] {
+  --color-slate-950: #f6f5fa;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #e3e0f0;
+  --color-slate-700: #cec9e3;
+  --color-slate-600: #8e94b8;
+  --color-slate-500: #6f77a3;
+  --color-slate-400: #5a638c;
+  --color-slate-300: #41465c;
+  --color-slate-200: #2f3242;
+  --color-slate-100: #21222c;
+  --color-sky-300: #9f67f5;
+  --color-sky-400: #7c3aed;
+  --color-sky-500: #6d28d9;
+  --cloud-accent-glow: rgba(124, 58, 237, 0.16);
+  --cloud-accent-glow-2: rgba(236, 72, 153, 0.12);
+  --cloud-ambient-glow: rgba(124, 58, 237, 0.14);
+  --cloud-ambient-glow-2: rgba(236, 72, 153, 0.10);
+}
+
+/* Rosé Pine (Main / Dawn) */
+[data-theme="dark"][data-bg="rose-pine"] {
+  --color-slate-950: #15131f;
+  --color-slate-900: #1f1d2e;
+  --color-slate-800: #2c293f;
+  --color-slate-700: #403d52;
+  --color-slate-600: #6e6a86;
+  --color-slate-500: #7e7a96;
+  --color-slate-400: #908caa;
+  --color-slate-300: #c0bcd6;
+  --color-slate-200: #d5d2ea;
+  --color-slate-100: #e0def4;
+  --color-sky-300: #f4d3d1;
+  --color-sky-400: #ebbcba;
+  --color-sky-500: #d99b98;
+  --cloud-accent-glow: rgba(235, 188, 186, 0.22);
+  --cloud-accent-glow-2: rgba(196, 167, 231, 0.15);
+  --cloud-ambient-glow: rgba(235, 188, 186, 0.19);
+  --cloud-ambient-glow-2: rgba(196, 167, 231, 0.14);
+}
+[data-theme="light"][data-bg="rose-pine"] {
+  --color-slate-950: #faf4ed;
+  --color-slate-900: #fffaf3;
+  --color-slate-800: #ede3d8;
+  --color-slate-700: #dfd2c4;
+  --color-slate-600: #a89fb5;
+  --color-slate-500: #8c849f;
+  --color-slate-400: #797593;
+  --color-slate-300: #635e82;
+  --color-slate-200: #575279;
+  --color-slate-100: #433e63;
+  --color-sky-300: #e09996;
+  --color-sky-400: #c96f6b;
+  --color-sky-500: #b4637a;
+  --cloud-accent-glow: rgba(215, 130, 126, 0.18);
+  --cloud-accent-glow-2: rgba(144, 122, 169, 0.13);
+  --cloud-ambient-glow: rgba(215, 130, 126, 0.16);
+  --cloud-ambient-glow-2: rgba(144, 122, 169, 0.12);
+}
+
+/* Everforest (vert forêt organique) */
+[data-theme="dark"][data-bg="forest"] {
+  --color-slate-950: #1a2023;
+  --color-slate-900: #232a2e;
+  --color-slate-800: #343f44;
+  --color-slate-700: #475258;
+  --color-slate-600: #69787d;
+  --color-slate-500: #859289;
+  --color-slate-400: #9da9a0;
+  --color-slate-300: #bcc2b4;
+  --color-slate-200: #d3c6aa;
+  --color-slate-100: #e6dcc4;
+  --color-sky-300: #c2d99e;
+  --color-sky-400: #a7c080;
+  --color-sky-500: #8aa862;
+  --cloud-accent-glow: rgba(167, 192, 128, 0.22);
+  --cloud-accent-glow-2: rgba(131, 192, 146, 0.15);
+  --cloud-ambient-glow: rgba(167, 192, 128, 0.19);
+  --cloud-ambient-glow-2: rgba(131, 192, 146, 0.14);
+}
+[data-theme="light"][data-bg="forest"] {
+  --color-slate-950: #fdf6e3;
+  --color-slate-900: #fffbf0;
+  --color-slate-800: #ece4ce;
+  --color-slate-700: #dcd3b8;
+  --color-slate-600: #9ca59d;
+  --color-slate-500: #7f8c85;
+  --color-slate-400: #68777c;
+  --color-slate-300: #505e64;
+  --color-slate-200: #3c474d;
+  --color-slate-100: #2b3438;
+  --color-sky-300: #8bb050;
+  --color-sky-400: #6e9438;
+  --color-sky-500: #5a7b2c;
+  --cloud-accent-glow: rgba(110, 148, 56, 0.17);
+  --cloud-accent-glow-2: rgba(53, 167, 124, 0.12);
+  --cloud-ambient-glow: rgba(110, 148, 56, 0.15);
+  --cloud-ambient-glow-2: rgba(53, 167, 124, 0.11);
+}
+
+/* ---------- Thème Minuit (legacy OLED) ---------- */
+[data-theme="midnight"] {
+  --color-slate-950: #03050a;
+  --color-slate-900: #0a0f1c;
+  --color-slate-800: #161f33;
+  --color-slate-700: #263450;
+}
+
+/* ---------- Couleurs d'accent explicites (surcharge volontaire, sans casser l'ambiance de fond) ---------- */
 [data-accent="sky"] {
   --color-sky-300: #7dd3fc;
   --color-sky-400: #38bdf8;
@@ -93,6 +503,13 @@
   --color-sky-500: #f59e0b;
   --cloud-accent-glow: rgba(245, 158, 11, 0.22);
   --cloud-accent-glow-2: rgba(251, 191, 36, 0.14);
+}
+[data-accent="coral"] {
+  --color-sky-300: #fdba74;
+  --color-sky-400: #fb923c;
+  --color-sky-500: #f97316;
+  --cloud-accent-glow: rgba(249, 115, 22, 0.24);
+  --cloud-accent-glow-2: rgba(251, 146, 60, 0.14);
 }
 [data-accent="rose"] {
   --color-sky-300: #fda4af;
@@ -123,51 +540,14 @@
   --cloud-accent-glow-2: rgba(100, 116, 139, 0.14);
 }
 
-/* ---------- Ambiances sombres (Graphite, Nuit, Moka, Noir pur OLED) ---------- */
-[data-theme="dark"][data-bg="nuit"] {
-  --color-slate-950: #070b14;
-  --color-slate-900: #0d1526;
-  --color-slate-800: #1b2842;
-  --color-slate-700: #2a3c5e;
-}
-[data-theme="dark"][data-bg="moka"] {
-  --color-slate-950: #0f0b09;
-  --color-slate-900: #1b1410;
-  --color-slate-800: #31241d;
-  --color-slate-700: #48362b;
-}
-[data-theme="dark"][data-bg="noir"] {
-  --color-slate-950: #000000;
-  --color-slate-900: #0a0a0c;
-  --color-slate-800: #1c1c21;
-  --color-slate-700: #2e2e36;
-}
-
-/* ---------- Thème Minuit (OLED) ---------- */
-[data-theme="midnight"] {
-  --color-slate-950: #03050a;
-  --color-slate-900: #0a0f1c;
-  --color-slate-800: #161f33;
-  --color-slate-700: #263450;
-}
-
-/* ---------- Thème Clair ---------- */
-[data-theme="light"] {
-  color-scheme: light;
-  --color-slate-950: #f1f5f9;
-  --color-slate-900: #ffffff;
-  --color-slate-800: #e2e8f0;
-  --color-slate-700: #cbd5e1;
-  --color-slate-600: #94a3b8;
-  --color-slate-500: #64748b;
-  --color-slate-400: #475569;
-  --color-slate-300: #334155;
-  --color-slate-200: #1e293b;
-  --color-slate-100: #0f172a;
+/* Portée isolée pour la page de connexion & son aperçu admin */
+.cloud-login-scope {
+  --cloud-ambient-glow: var(--cloud-accent-glow);
+  --cloud-ambient-glow-2: var(--cloud-accent-glow-2);
 }
 
 [data-theme="light"] .text-white {
-  color: #0f172a;
+  color: var(--color-slate-100);
 }
 
 /* Garde un contraste lisible sur les boutons pleins colorés en thème clair */
@@ -226,8 +606,8 @@
 }
 
 [data-surface="accent"] {
-  --cloud-panel-base: color-mix(in srgb, var(--color-sky-500) 20%, var(--color-slate-900));
-  --cloud-panel-border: color-mix(in srgb, var(--color-sky-400) 34%, var(--color-slate-800));
+  --cloud-panel-base: color-mix(in srgb, var(--color-sky-500) 9%, var(--color-slate-900));
+  --cloud-panel-border: color-mix(in srgb, var(--color-sky-400) 24%, var(--color-slate-800));
 }
 [data-surface="navy"] {
   --cloud-panel-base: #0c2340;
@@ -256,8 +636,8 @@
 
 /* Adaptation pastel douce en mode Clair */
 [data-theme="light"][data-surface="accent"] {
-  --cloud-panel-base: color-mix(in srgb, var(--color-sky-500) 10%, #ffffff);
-  --cloud-panel-border: color-mix(in srgb, var(--color-sky-500) 26%, #e2e8f0);
+  --cloud-panel-base: color-mix(in srgb, var(--color-sky-500) 7%, var(--color-slate-900));
+  --cloud-panel-border: color-mix(in srgb, var(--color-sky-500) 20%, var(--color-slate-800));
 }
 [data-theme="light"][data-surface="navy"] {
   --cloud-panel-base: #eff6ff;
