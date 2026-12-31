@@ -284,6 +284,12 @@ type Repository interface {
 	GetShareByToken(ctx context.Context, token string) (Share, error)
 	DeleteShare(ctx context.Context, userID, shareID string) error
 	IncrementShareDownloads(ctx context.Context, shareID string) error
+
+	CreateDropLink(ctx context.Context, d DropLink) error
+	ListUserDropLinks(ctx context.Context, userID string) ([]DropLink, error)
+	GetDropLinkByToken(ctx context.Context, token string) (DropLink, error)
+	DeleteDropLink(ctx context.Context, userID, id string) error
+	RecordDropUpload(ctx context.Context, id string, addedBytes int64) error
 	GetFileInFolderSubtree(ctx context.Context, userID, rootFolderID, fileID string) (FileRecord, error)
 	ListFolderTreeFiles(ctx context.Context, userID, rootFolderID string) ([]FileRecord, map[string]string, error)
 

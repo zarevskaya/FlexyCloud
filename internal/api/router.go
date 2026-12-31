@@ -103,6 +103,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/public/shares/{token}/download", s.handlePublicShareDownload)
 	s.mux.HandleFunc("GET /api/v1/public/shares/{token}/preview", s.handlePublicSharePreview)
 
+	// Liens de dépôt public (File Drop : boîte aveugle sécurisée)
+	s.mux.HandleFunc("GET /api/v1/public/drops/{token}", s.handlePublicDropInfo)
+	s.mux.HandleFunc("POST /api/v1/public/drops/{token}/unlock", s.handlePublicDropUnlock)
+	s.mux.HandleFunc("POST /api/v1/public/drops/{token}/upload", s.handlePublicDropUpload)
+
 	// Routes protégées
 	s.mux.Handle("GET /api/v1/auth/me", s.requireAuth(http.HandlerFunc(s.handleMe)))
 	s.mux.Handle("GET /api/v1/dashboard", s.requireAuth(http.HandlerFunc(s.handleDashboard)))
@@ -152,6 +157,9 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/v1/shares", s.requireAuth(http.HandlerFunc(s.handleListShares)))
 	s.mux.Handle("POST /api/v1/shares", s.requireAuth(http.HandlerFunc(s.handleCreateShare)))
 	s.mux.Handle("DELETE /api/v1/shares/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteShare)))
+	s.mux.Handle("GET /api/v1/drops", s.requireAuth(http.HandlerFunc(s.handleListDrops)))
+	s.mux.Handle("POST /api/v1/drops", s.requireAuth(http.HandlerFunc(s.handleCreateDrop)))
+	s.mux.Handle("DELETE /api/v1/drops/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteDrop)))
 
 	// Sécurité du compte (mot de passe, 2FA TOTP, sessions actives, journal d'activité)
 	s.mux.Handle("POST /api/v1/account/password", s.requireAuth(http.HandlerFunc(s.handleChangePassword)))

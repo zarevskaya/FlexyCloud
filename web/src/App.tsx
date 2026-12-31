@@ -21,6 +21,9 @@ const DrivePage = lazy(() =>
 const SharePage = lazy(() =>
   import('./pages/SharePage').then((m) => ({ default: m.SharePage })),
 );
+const DropPage = lazy(() =>
+  import('./pages/DropPage').then((m) => ({ default: m.DropPage })),
+);
 
 function FullScreenLoader() {
   return (
@@ -42,8 +45,14 @@ function getPublicShareToken(): string | null {
   return m ? m[1] : null;
 }
 
+function getPublicDropToken(): string | null {
+  const m = window.location.pathname.match(/^\/d\/([A-Za-z0-9_-]{20,64})\/?$/);
+  return m ? m[1] : null;
+}
+
 export default function App() {
   const shareToken = getPublicShareToken();
+  const dropToken = getPublicDropToken();
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadCachedPreferences());
   const [branding, setBranding] = useState<Branding>(DEFAULT_BRANDING);
@@ -83,7 +92,7 @@ export default function App() {
   }, [prefs]);
 
   useEffect(() => {
-    if (shareToken) {
+    if (shareToken || dropToken) {
       void api.getBranding().then(handleBrandingChange).catch(() => {});
       return;
     }
@@ -112,7 +121,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [shareToken, handleBrandingChange, handlePrefsChange]);
+  }, [shareToken, dropToken, handleBrandingChange, handlePrefsChange]);
 
   async function handleAuthenticated(user: User) {
     try {
@@ -133,6 +142,14 @@ export default function App() {
     return (
       <Suspense fallback={<FullScreenLoader />}>
         <SharePage token={shareToken} branding={branding} />
+      </Suspense>
+    );
+  }
+
+  if (dropToken) {
+    return (
+      <Suspense fallback={<FullScreenLoader />}>
+        <DropPage token={dropToken} branding={branding} />
       </Suspense>
     );
   }

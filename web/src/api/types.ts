@@ -809,3 +809,33 @@ export interface StorageAnalysisResponse {
   largestFiles: StorageFileEntry[];
   duplicateGroups: DuplicateGroup[];
 }
+
+export interface DropLinkRecord {
+  id: string;
+  token: string;
+  folderId: string | null;
+  folderName: string;
+  title: string;
+  hasPassword: boolean;
+  expiresAt: number | null;
+  maxFiles: number | null;
+  maxTotalBytes: number | null;
+  maxFileBytes: number | null;
+  uploadedFiles: number;
+  uploadedBytes: number;
+  createdAt: number;
+}
+
+export interface PublicDropInfo {
+  title: string;
+  hasPassword: boolean;
+  unlocked: boolean;
+  expiresAt: number | null;
+  maxFiles: number | null;
+  maxTotalBytes: number | null;
+  maxFileBytes: number | null;
+  uploadedFiles: number;
+  uploadedBytes: number;
+  remainingFiles: number | null;
+  remainingBytes: number | null;
+}

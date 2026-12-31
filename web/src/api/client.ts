@@ -9,6 +9,7 @@ import type {
   Branding,
   ConfigRestoreSummary,
   DashboardResponse,
+  DropLinkRecord,
   FavoritesResponse,
   FileRecord,
   FileTag,
@@ -19,6 +20,7 @@ import type {
   NotifyConfigView,
   OIDCConfigView,
   PhotosResponse,
+  PublicDropInfo,
   PublicShareInfo,
   S3ListResponse,
   S3MountAdmin,
@@ -1430,5 +1432,81 @@ export const api = {
         }),
       },
     );
+  },
+
+  listDrops(): Promise<{ drops: DropLinkRecord[] }> {
+    return request<{ drops: DropLinkRecord[] }>('/api/v1/drops');
+  },
+
+  createDrop(payload: {
+    folderId: string | null;
+    title: string;
+    password?: string;
+    expiresInHours?: number | null;
+    maxFiles?: number | null;
+    maxTotalBytes?: number | null;
+    maxFileBytes?: number | null;
+  }): Promise<DropLinkRecord> {
+    return request<DropLinkRecord>('/api/v1/drops', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteDrop(id: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/v1/drops/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getPublicDrop(token: string): Promise<PublicDropInfo> {
+    return request<PublicDropInfo>(`/api/v1/public/drops/${encodeURIComponent(token)}`);
+  },
+
+  unlockPublicDrop(token: string, password: string): Promise<{ unlocked: boolean }> {
+    return request<{ unlocked: boolean }>(
+      `/api/v1/public/drops/${encodeURIComponent(token)}/unlock`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      },
+    );
+  },
+
+  uploadPublicDrop(
+    token: string,
+    file: File,
+    onProgress?: (pct: number) => void,
+  ): Promise<{ id: string; name: string; size: number }> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/v1/public/drops/${encodeURIComponent(token)}/upload`);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        let data: Record<string, unknown> | null = null;
+        try {
+          data = JSON.parse(xhr.responseText) as Record<string, unknown>;
+        } catch {
+          // ignore
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data as { id: string; name: string; size: number });
+        } else {
+          const msg =
+            (data && typeof data.error === 'string' && data.error) ||
+            `Échec de l'envoi (HTTP ${xhr.status})`;
+          reject(new ApiError(xhr.status, msg, data));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError(0, 'Erreur réseau pendant le transfert'));
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      xhr.send(fd);
+    });
   },
 };
