@@ -2,18 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Code2,
   Download,
+  Eye,
   FileAudio,
   FilePenLine,
   Images,
+  ListMusic,
   Maximize2,
   Minimize2,
   Pause,
   Play,
+  SkipBack,
+  SkipForward,
   X,
 } from 'lucide-react';
 import { api, FileRecord, getPreviewKind, isEditableText } from '../api/client';
 import { formatBytes } from '../utils/format';
+import { CsvTablePreview, MarkdownPreview } from './RichTextPreview';
 
 interface PreviewModalProps {
   file: FileRecord;
@@ -25,14 +31,26 @@ interface PreviewModalProps {
 
 const MAX_TEXT_PREVIEW_BYTES = 512 * 1024;
 const SLIDESHOW_INTERVALS = [3, 5, 10] as const;
+const AUDIO_SPEEDS = [1, 1.25, 1.5, 2] as const;
 
 export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: PreviewModalProps) {
   const kind = getPreviewKind(file);
   const url = api.previewUrl(file.id);
+  const lowerName = file.name.toLowerCase();
+  const isMarkdown = kind === 'text' && (lowerName.endsWith('.md') || lowerName.endsWith('.markdown'));
+  const isTsv = kind === 'text' && lowerName.endsWith('.tsv');
+  const isCsv = kind === 'text' && (lowerName.endsWith('.csv') || isTsv);
+  const hasRichTextView = isMarkdown || isCsv;
 
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textTruncated, setTextTruncated] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
+  const [richMode, setRichMode] = useState(true);
+
+  // Lecteur audio enrichi
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audioSpeed, setAudioSpeed] = useState<(typeof AUDIO_SPEEDS)[number]>(1);
+  const [audioAutoNext, setAudioAutoNext] = useState(true);
 
   // Diaporama photo
   const [playing, setPlaying] = useState(false);
@@ -48,9 +66,15 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
 
   const previewableSiblings = siblings.filter((s) => getPreviewKind(s) !== null);
   const imageSiblings = siblings.filter((s) => getPreviewKind(s) === 'image');
+  const audioSiblings = siblings.filter((s) => getPreviewKind(s) === 'audio');
   const isImageSlideshow = kind === 'image' && imageSiblings.length > 1;
+  const isAudioPlaylist = kind === 'audio' && audioSiblings.length > 1;
 
-  const navList = isImageSlideshow ? imageSiblings : previewableSiblings;
+  const navList = isImageSlideshow
+    ? imageSiblings
+    : isAudioPlaylist
+      ? audioSiblings
+      : previewableSiblings;
   const currentIdx = navList.findIndex((s) => s.id === file.id);
   const prevFile =
     currentIdx > 0
@@ -64,6 +88,12 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
       : isImageSlideshow
         ? navList[0]
         : null;
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = audioSpeed;
+    }
+  }, [audioSpeed, file.id]);
 
   // Réinitialise l'état de fondu à chaque changement d'image
   useEffect(() => {
@@ -125,13 +155,18 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (e.key === 'Escape') {
         if (document.fullscreenElement) {
           void document.exitFullscreen();
         } else {
           onClose();
         }
+        return;
       }
+      if (inInput) return;
       if (e.key === 'ArrowLeft' && prevFile) {
         setPlaying(false);
         onSelect(prevFile);
@@ -144,6 +179,14 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
         e.preventDefault();
         setPlaying((p) => !p);
       }
+      if (e.key === ' ' && kind === 'audio' && audioRef.current) {
+        e.preventDefault();
+        if (audioRef.current.paused) {
+          void audioRef.current.play();
+        } else {
+          audioRef.current.pause();
+        }
+      }
       if (e.key.toLowerCase() === 'f' && isImageSlideshow) {
         e.preventDefault();
         void toggleFullscreen();
@@ -151,7 +194,7 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, onSelect, prevFile, nextFile, isImageSlideshow, toggleFullscreen]);
+  }, [onClose, onSelect, prevFile, nextFile, isImageSlideshow, kind, toggleFullscreen]);
 
   useEffect(() => {
     if (kind !== 'text') {
@@ -298,6 +341,31 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
             </div>
           )}
 
+          {hasRichTextView && (
+            <div className="flex items-center gap-0.5 rounded-xl border border-slate-800 bg-slate-900/90 p-1">
+              <button
+                type="button"
+                onClick={() => setRichMode(true)}
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                  richMode ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>{isCsv ? 'Tableau' : 'Aperçu'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRichMode(false)}
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                  !richMode ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                <span>Brut</span>
+              </button>
+            </div>
+          )}
+
           {onEdit && isEditableText(file) && (
             <button
               type="button"
@@ -402,14 +470,87 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
         )}
 
         {kind === 'audio' && (
-          <div className="flex w-full max-w-md flex-col items-center gap-5 rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+          <div className="flex w-full max-w-md flex-col items-center gap-5 rounded-2xl border border-slate-800 bg-slate-900 p-7 shadow-2xl">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
               <FileAudio className="h-8 w-8" />
             </div>
-            <div className="w-full truncate text-center text-sm font-medium text-white">
-              {file.name}
+            <div className="w-full text-center">
+              <div className="truncate text-sm font-medium text-white">{file.name}</div>
+              {isAudioPlaylist && currentIdx >= 0 && (
+                <div className="mt-1 text-[11px] text-slate-400">
+                  Piste {currentIdx + 1} / {audioSiblings.length}
+                </div>
+              )}
             </div>
-            <audio key={file.id} src={url} controls autoPlay className="w-full" />
+            <audio
+              ref={audioRef}
+              key={file.id}
+              src={url}
+              controls
+              autoPlay
+              onLoadedMetadata={() => {
+                if (audioRef.current) audioRef.current.playbackRate = audioSpeed;
+              }}
+              onEnded={() => {
+                if (audioAutoNext && nextFile && getPreviewKind(nextFile) === 'audio') {
+                  onSelect(nextFile);
+                }
+              }}
+              className="w-full"
+            />
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
+              <div className="flex items-center gap-1">
+                {AUDIO_SPEEDS.map((spd) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setAudioSpeed(spd)}
+                    className={`rounded-lg px-2 py-1 font-mono text-[11px] transition ${
+                      audioSpeed === spd
+                        ? 'bg-sky-500/20 font-semibold text-sky-300'
+                        : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {spd}×
+                  </button>
+                ))}
+              </div>
+              {isAudioPlaylist && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={!prevFile}
+                    onClick={() => prevFile && onSelect(prevFile)}
+                    title="Piste précédente"
+                    className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 disabled:opacity-35"
+                  >
+                    <SkipBack className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!nextFile}
+                    onClick={() => nextFile && onSelect(nextFile)}
+                    title="Piste suivante"
+                    className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 disabled:opacity-35"
+                  >
+                    <SkipForward className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAudioAutoNext((v) => !v)}
+                    title="Enchaîner automatiquement la piste suivante"
+                    className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                      audioAutoNext
+                        ? 'bg-sky-500/20 text-sky-300'
+                        : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <ListMusic className="h-3.5 w-3.5" />
+                    <span>Enchaîner</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -434,8 +575,12 @@ export function PreviewModal({ file, siblings, onSelect, onEdit, onClose }: Prev
                 <p className="text-sm text-rose-300">{textError}</p>
               ) : textContent === null ? (
                 <p className="text-sm text-slate-400">Chargement de l&apos;aperçu…</p>
+              ) : isMarkdown && richMode ? (
+                <MarkdownPreview content={textContent} />
+              ) : isCsv && richMode ? (
+                <CsvTablePreview content={textContent} isTsv={isTsv} />
               ) : (
-                <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-200">
+                <pre className="select-text font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-200">
                   {textContent}
                 </pre>
               )}
