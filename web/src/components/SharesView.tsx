@@ -120,7 +120,7 @@ export function SharesView({ onNotify, onApiError }: SharesViewProps) {
     try {
       const expiresInHours = dropExpiresHours ? Number(dropExpiresHours) : null;
       const maxFiles = dropMaxFiles ? Number(dropMaxFiles) : null;
-      const maxTotalBytes = dropMaxTotalMB ? Math.round(Number(dropMaxTotalMB) * 1024 * 1024) : null;
+      const maxTotalMB = dropMaxTotalMB ? Math.round(Number(dropMaxTotalMB)) : null;
 
       const created = await api.createDrop({
         folderId: dropFolderId || null,
@@ -128,7 +128,7 @@ export function SharesView({ onNotify, onApiError }: SharesViewProps) {
         password: dropPassword.trim() || undefined,
         expiresInHours: expiresInHours && expiresInHours > 0 ? expiresInHours : null,
         maxFiles: maxFiles && maxFiles > 0 ? maxFiles : null,
-        maxTotalBytes: maxTotalBytes && maxTotalBytes > 0 ? maxTotalBytes : null,
+        maxTotalMB: maxTotalMB && maxTotalMB > 0 ? maxTotalMB : null,
       });
 
       setDropTitle('');

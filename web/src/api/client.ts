@@ -1448,8 +1448,8 @@ export const api = {
     password?: string;
     expiresInHours?: number | null;
     maxFiles?: number | null;
-    maxTotalBytes?: number | null;
-    maxFileBytes?: number | null;
+    maxTotalMB?: number | null;
+    maxFileMB?: number | null;
   }): Promise<DropLinkRecord> {
     return request<DropLinkRecord>('/api/v1/drops', {
       method: 'POST',
