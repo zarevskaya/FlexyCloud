@@ -1,21 +1,25 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Cloud, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
+import { Cloud, Fingerprint, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
 import { api, ApiError, Branding, User } from '../api/client';
 import { AppBackground } from '../components/AppBackground';
+import { getPasskeyAssertion, isWebAuthnSupported } from '../utils/webauthn';
 
 interface LoginPageProps {
   branding: Branding;
   oidc?: { enabled: boolean; providerName: string };
+  passkeysAvailable?: boolean;
   onSuccess: (user: User) => void;
 }
 
-export function LoginPage({ branding, oidc, onSuccess }: LoginPageProps) {
+export function LoginPage({ branding, oidc, passkeysAvailable, onSuccess }: LoginPageProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [needOtp, setNeedOtp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const canUsePasskey = Boolean(passkeysAvailable) && isWebAuthnSupported();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -50,6 +54,29 @@ export function LoginPage({ branding, oidc, onSuccess }: LoginPageProps) {
       }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handlePasskeyLogin() {
+    setError(null);
+    setPasskeyLoading(true);
+    try {
+      const begin = await api.beginPasskeyLogin();
+      const credential = await getPasskeyAssertion(begin.options as never);
+      const res = await api.finishPasskeyLogin(begin.sessionId, credential);
+      onSuccess(res.user);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else if (err instanceof Error && err.name === 'NotAllowedError') {
+        setError('Connexion par Passkey annulée ou expirée.');
+      } else if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError('Connexion par Passkey impossible.');
+      }
+    } finally {
+      setPasskeyLoading(false);
     }
   }
 
@@ -164,20 +191,35 @@ export function LoginPage({ branding, oidc, onSuccess }: LoginPageProps) {
           </button>
         </form>
 
-        {oidc?.enabled && (
-          <div className="mt-4 space-y-3">
+        {(canUsePasskey || oidc?.enabled) && (
+          <div className="mt-4 space-y-2.5">
             <div className="flex items-center gap-2 text-[11px] text-slate-500">
               <div className="h-px flex-1 bg-slate-800" />
               <span>ou</span>
               <div className="h-px flex-1 bg-slate-800" />
             </div>
-            <a
-              href="/api/v1/auth/oidc/login"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-sky-500/50 hover:bg-slate-900"
-            >
-              <KeyRound className="h-4 w-4 text-sky-400" />
-              <span>Continuer avec {oidc.providerName || 'SSO'}</span>
-            </a>
+            {canUsePasskey && (
+              <button
+                type="button"
+                disabled={passkeyLoading || loading}
+                onClick={() => void handlePasskeyLogin()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-sky-500/50 hover:bg-slate-900 disabled:opacity-60"
+              >
+                <Fingerprint className="h-4 w-4 text-sky-400" />
+                <span>
+                  {passkeyLoading ? 'Vérification Passkey…' : 'Se connecter avec une Passkey'}
+                </span>
+              </button>
+            )}
+            {oidc?.enabled && (
+              <a
+                href="/api/v1/auth/oidc/login"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-sky-500/50 hover:bg-slate-900"
+              >
+                <KeyRound className="h-4 w-4 text-sky-400" />
+                <span>Continuer avec {oidc.providerName || 'SSO'}</span>
+              </a>
+            )}
           </div>
         )}
       </div>

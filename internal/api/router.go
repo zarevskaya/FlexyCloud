@@ -42,6 +42,7 @@ type Server struct {
 	davLocks  *davLockManager
 	s3Secrets       *s3mount.SecretBox
 	syncMgr         *syncManager
+	passkeys        *passkeySessionStore
 	chunkCompleting sync.Map
 	startedAt       time.Time
 	log       *slog.Logger
@@ -75,6 +76,7 @@ func NewServer(cfg config.Config, repo db.Repository, store storage.StorageBacke
 		davLocks:  newDAVLockManager(),
 		s3Secrets: s3Box,
 		syncMgr:   newSyncManager(),
+		passkeys:  newPasskeySessionStore(),
 		startedAt: time.Now(),
 		log:       log,
 		mux:       http.NewServeMux(),
@@ -93,6 +95,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/auth/setup", s.handleSetup)
 	s.mux.HandleFunc("POST /api/v1/auth/setup/restore", s.handleSetupRestore)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	s.mux.HandleFunc("POST /api/v1/auth/passkey/login/begin", s.handlePasskeyLoginBegin)
+	s.mux.HandleFunc("POST /api/v1/auth/passkey/login/finish", s.handlePasskeyLoginFinish)
 	s.mux.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
 	s.mux.HandleFunc("GET /api/v1/auth/oidc/callback", s.handleOIDCCallback)
 	s.mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
@@ -184,6 +188,11 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/v1/account/wallpaper", s.requireAuth(http.HandlerFunc(s.handleGetUserWallpaper)))
 	s.mux.Handle("DELETE /api/v1/account/wallpaper", s.requireAuth(http.HandlerFunc(s.handleDeleteUserWallpaper)))
 	s.mux.Handle("POST /api/v1/account/totp/setup", s.requireAuth(http.HandlerFunc(s.handleTOTPSetup)))
+	s.mux.Handle("GET /api/v1/account/passkeys", s.requireAuth(http.HandlerFunc(s.handleListPasskeys)))
+	s.mux.Handle("POST /api/v1/account/passkeys/register/begin", s.requireAuth(http.HandlerFunc(s.handlePasskeyRegisterBegin)))
+	s.mux.Handle("POST /api/v1/account/passkeys/register/finish", s.requireAuth(http.HandlerFunc(s.handlePasskeyRegisterFinish)))
+	s.mux.Handle("PATCH /api/v1/account/passkeys/{id}", s.requireAuth(http.HandlerFunc(s.handleRenamePasskey)))
+	s.mux.Handle("DELETE /api/v1/account/passkeys/{id}", s.requireAuth(http.HandlerFunc(s.handleDeletePasskey)))
 	s.mux.Handle("POST /api/v1/account/totp/enable", s.requireAuth(http.HandlerFunc(s.handleTOTPEnable)))
 	s.mux.Handle("POST /api/v1/account/totp/disable", s.requireAuth(http.HandlerFunc(s.handleTOTPDisable)))
 	s.mux.Handle("GET /api/v1/account/app-passwords", s.requireAuth(http.HandlerFunc(s.handleListAppPasswords)))

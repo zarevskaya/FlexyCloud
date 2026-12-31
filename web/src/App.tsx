@@ -60,6 +60,7 @@ export default function App() {
     enabled: false,
     providerName: 'SSO',
   });
+  const [passkeysAvailable, setPasskeysAvailable] = useState<boolean>(false);
   const [appVersion, setAppVersion] = useState<string>('1.6.1');
   const [wallpaperVersion, setWallpaperVersion] = useState<number>(() => Date.now());
 
@@ -104,6 +105,7 @@ export default function App() {
         if (st.version) setAppVersion(st.version);
         if (st.branding) handleBrandingChange(st.branding);
         if (st.oidc) setOidcInfo(st.oidc);
+        if (typeof st.passkeysAvailable === 'boolean') setPasskeysAvailable(st.passkeysAvailable);
         if (st.setup) {
           setView({ kind: 'setup' });
         } else if (st.loggedIn && st.user) {
@@ -188,7 +190,12 @@ export default function App() {
     return (
       <>
         <PullToRefresh />
-        <LoginPage branding={branding} oidc={oidcInfo} onSuccess={(u) => void handleAuthenticated(u)} />
+        <LoginPage
+          branding={branding}
+          oidc={oidcInfo}
+          passkeysAvailable={passkeysAvailable}
+          onSuccess={(u) => void handleAuthenticated(u)}
+        />
       </>
     );
   }

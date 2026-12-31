@@ -20,6 +20,7 @@ import type {
   ListResponse,
   NotifyConfigView,
   OIDCConfigView,
+  PasskeyRecord,
   PhotosResponse,
   PublicDropInfo,
   PublicShareInfo,
@@ -1601,6 +1602,59 @@ export const api = {
       const fd = new FormData();
       fd.append('file', file, file.name);
       xhr.send(fd);
+    });
+  },
+
+  listPasskeys(): Promise<{ passkeys: PasskeyRecord[] }> {
+    return request<{ passkeys: PasskeyRecord[] }>('/api/v1/account/passkeys');
+  },
+
+  beginPasskeyRegister(): Promise<{ sessionId: string; options: Record<string, unknown> }> {
+    return request<{ sessionId: string; options: Record<string, unknown> }>(
+      '/api/v1/account/passkeys/register/begin',
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+  },
+
+  finishPasskeyRegister(
+    sessionId: string,
+    name: string,
+    credential: Record<string, unknown>,
+  ): Promise<PasskeyRecord> {
+    return request<PasskeyRecord>('/api/v1/account/passkeys/register/finish', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId, name, credential }),
+    });
+  },
+
+  renamePasskey(id: string, name: string): Promise<{ name: string }> {
+    return request<{ name: string }>(`/api/v1/account/passkeys/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deletePasskey(id: string, password?: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/v1/account/passkeys/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      body: JSON.stringify(password ? { password } : {}),
+    });
+  },
+
+  beginPasskeyLogin(): Promise<{ sessionId: string; options: Record<string, unknown> }> {
+    return request<{ sessionId: string; options: Record<string, unknown> }>(
+      '/api/v1/auth/passkey/login/begin',
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+  },
+
+  finishPasskeyLogin(
+    sessionId: string,
+    credential: Record<string, unknown>,
+  ): Promise<{ user: User }> {
+    return request<{ user: User }>('/api/v1/auth/passkey/login/finish', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId, credential }),
     });
   },
 };

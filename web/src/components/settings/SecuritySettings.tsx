@@ -4,6 +4,7 @@ import { Check, Copy, KeyRound, Laptop, ShieldCheck, ShieldOff } from 'lucide-re
 import { api, SessionView, User } from '../../api/client';
 import { formatDate } from '../../utils/format';
 import { WebDAVSection } from '../WebDAVSection';
+import { PasskeysCard } from './PasskeysCard';
 import { ConfirmDialog, SectionHeader, SettingsCard } from './SettingsPrimitives';
 
 interface SecuritySettingsProps {
@@ -473,6 +474,9 @@ export function SecuritySettings({
           </div>
         )}
       </SettingsCard>
+
+      {/* Clés d'accès WebAuthn / Passkeys */}
+      <PasskeysCard user={user} onNotify={onNotify} onApiError={onApiError} />
 
       {/* Mots de passe d'application WebDAV */}
       <WebDAVSection

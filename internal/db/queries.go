@@ -354,6 +354,14 @@ type Repository interface {
 	ListUserSharesSent(ctx context.Context, ownerID string) ([]UserShare, error)
 	ListUserSharesReceived(ctx context.Context, recipientID string) ([]UserShare, error)
 	GetUserShareForRecipient(ctx context.Context, recipientID, shareID string) (UserShare, error)
+
+	CreatePasskey(ctx context.Context, p Passkey) error
+	ListUserPasskeys(ctx context.Context, userID string) ([]Passkey, error)
+	GetPasskeyByCredentialID(ctx context.Context, credentialID []byte) (Passkey, error)
+	CountAllPasskeys(ctx context.Context) (int, error)
+	UpdatePasskeyUsage(ctx context.Context, id string, signCount uint32, cloneWarning, backupEligible, backupState bool, now int64) error
+	RenamePasskey(ctx context.Context, userID, id, name string) error
+	DeletePasskey(ctx context.Context, userID, id string) error
 }
 
 type SQLiteRepo struct {

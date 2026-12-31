@@ -29,13 +29,14 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":     AppVersion,
-		"setup":       s.auth.SetupPending(),
-		"loggedIn":    user != nil,
-		"user":        user,
-		"preferences": prefs,
-		"branding":    s.loadBranding(r.Context()),
-		"oidc":        s.publicOIDCStatus(r.Context()),
+		"version":           AppVersion,
+		"setup":             s.auth.SetupPending(),
+		"loggedIn":          user != nil,
+		"user":              user,
+		"preferences":       prefs,
+		"branding":          s.loadBranding(r.Context()),
+		"oidc":              s.publicOIDCStatus(r.Context()),
+		"passkeysAvailable": s.hasRegisteredPasskeys(r),
 	})
 }
 

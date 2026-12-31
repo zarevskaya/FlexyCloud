@@ -138,6 +138,7 @@ export interface AuthStatus {
     enabled: boolean;
     providerName: string;
   };
+  passkeysAvailable?: boolean;
 }
 
 export type BackgroundPreset =
@@ -865,4 +866,13 @@ export interface SharedWithMeListResponse {
   breadcrumbs: Folder[];
   folders: Folder[];
   files: FileRecord[];
+}
+
+export interface PasskeyRecord {
+  id: string;
+  name: string;
+  backupEligible: boolean;
+  backupState: boolean;
+  createdAt: number;
+  lastUsedAt: number | null;
 }
