@@ -9,8 +9,9 @@ import {
   Lock,
   Plus,
   Trash2,
+  Users,
 } from 'lucide-react';
-import { api, DropLinkRecord, Folder, ShareRecord } from '../api/client';
+import { api, DropLinkRecord, Folder, ShareRecord, UserShareRecord } from '../api/client';
 import { formatBytes, formatDate } from '../utils/format';
 
 interface SharesViewProps {
@@ -19,9 +20,10 @@ interface SharesViewProps {
 }
 
 export function SharesView({ onNotify, onApiError }: SharesViewProps) {
-  const [tab, setTab] = useState<'shares' | 'drops'>('shares');
+  const [tab, setTab] = useState<'shares' | 'drops' | 'users'>('shares');
   const [shares, setShares] = useState<ShareRecord[]>([]);
   const [drops, setDrops] = useState<DropLinkRecord[]>([]);
+  const [userShares, setUserShares] = useState<UserShareRecord[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -39,13 +41,15 @@ export function SharesView({ onNotify, onApiError }: SharesViewProps) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [sRes, dRes, fRes] = await Promise.all([
+      const [sRes, dRes, uRes, fRes] = await Promise.all([
         api.listShares(),
         api.listDrops(),
+        api.listUserSharesSent(),
         api.listAllFolders(),
       ]);
       setShares(sRes.shares ?? []);
       setDrops(dRes.drops ?? []);
+      setUserShares(uRes.shares ?? []);
       setFolders(fRes.folders ?? []);
     } catch (err) {
       onApiError(err, 'Chargement des liens impossible.');
@@ -80,6 +84,30 @@ export function SharesView({ onNotify, onApiError }: SharesViewProps) {
     try {
       await api.deleteDrop(d.id);
       onNotify('ok', `Lien de dépôt « ${d.title} » révoqué.`);
+      await load();
+    } catch (err) {
+      onApiError(err, 'Révocation impossible.');
+    }
+  }
+
+  async function toggleUserSharePerm(us: UserShareRecord) {
+    const next = us.permission === 'write' ? 'read' : 'write';
+    try {
+      await api.updateUserSharePermission(us.id, next);
+      onNotify(
+        'ok',
+        `Permission pour ${us.recipientUsername} passée en ${next === 'write' ? 'lecture & écriture' : 'lecture seule'}.`,
+      );
+      await load();
+    } catch (err) {
+      onApiError(err, 'Modification de permission impossible.');
+    }
+  }
+
+  async function revokeUserShare(us: UserShareRecord) {
+    try {
+      await api.deleteUserShare(us.id);
+      onNotify('ok', `Partage interne de « ${us.itemName} » avec ${us.recipientUsername} révoqué.`);
       await load();
     } catch (err) {
       onApiError(err, 'Révocation impossible.');
@@ -149,6 +177,16 @@ export function SharesView({ onNotify, onApiError }: SharesViewProps) {
           >
             <CloudUpload className="h-3.5 w-3.5" />
             <span>Dépôt ({drops.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('users')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
+              tab === 'users' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Utilisateurs ({userShares.length})</span>
           </button>
         </div>
       </div>
@@ -240,6 +278,82 @@ export function SharesView({ onNotify, onApiError }: SharesViewProps) {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      ) : tab === 'users' ? (
+        <div className="cloud-panel overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
+          {loading ? (
+            <div className="py-16 text-center text-sm text-slate-400">Chargement…</div>
+          ) : userShares.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800/80 text-slate-500">
+                <Users className="h-6 w-6" />
+              </div>
+              <div className="text-sm font-medium text-slate-200">Aucun partage interne actif</div>
+              <p className="max-w-sm text-xs text-slate-400">
+                Partagez un dossier ou un fichier depuis « Mes fichiers » en choisissant l&apos;onglet
+                « Avec un utilisateur ».
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-800/70">
+              {userShares.map((us) => (
+                <div
+                  key={us.id}
+                  className="flex flex-col justify-between gap-3 px-4 py-3.5 transition hover:bg-slate-800/40 sm:flex-row sm:items-center"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {us.kind === 'folder' ? (
+                      <FolderIcon className="h-5 w-5 shrink-0 fill-sky-500/20 text-sky-400" />
+                    ) : (
+                      <FileIcon className="h-5 w-5 shrink-0 text-sky-400" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-medium text-slate-100">
+                          {us.itemName}
+                        </span>
+                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                          → {us.recipientUsername}
+                        </span>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                            us.permission === 'write'
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {us.permission === 'write' ? 'Lecture & écriture' : 'Lecture seule'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Partagé le {formatDate(us.createdAt)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                    {us.kind === 'folder' && (
+                      <button
+                        type="button"
+                        onClick={() => void toggleUserSharePerm(us)}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                      >
+                        {us.permission === 'write' ? 'Passer en lecture' : 'Autoriser écriture'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      title="Révoquer le partage interne"
+                      onClick={() => void revokeUserShare(us)}
+                      className="rounded-lg p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

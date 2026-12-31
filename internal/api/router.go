@@ -161,6 +161,17 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/v1/drops", s.requireAuth(http.HandlerFunc(s.handleCreateDrop)))
 	s.mux.Handle("DELETE /api/v1/drops/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteDrop)))
 
+	// Partages internes entre utilisateurs
+	s.mux.Handle("GET /api/v1/users/directory", s.requireAuth(http.HandlerFunc(s.handleUserDirectory)))
+	s.mux.Handle("GET /api/v1/user-shares", s.requireAuth(http.HandlerFunc(s.handleListUserSharesSent)))
+	s.mux.Handle("POST /api/v1/user-shares", s.requireAuth(http.HandlerFunc(s.handleCreateUserShare)))
+	s.mux.Handle("PATCH /api/v1/user-shares/{id}", s.requireAuth(http.HandlerFunc(s.handleUpdateUserShare)))
+	s.mux.Handle("DELETE /api/v1/user-shares/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteUserShare)))
+	s.mux.Handle("GET /api/v1/shared-with-me", s.requireAuth(http.HandlerFunc(s.handleListSharedWithMe)))
+	s.mux.Handle("GET /api/v1/shared-with-me/{shareId}/list", s.requireAuth(http.HandlerFunc(s.handleSharedWithMeList)))
+	s.mux.Handle("GET /api/v1/shared-with-me/{shareId}/download", s.requireAuth(http.HandlerFunc(s.handleSharedWithMeDownload)))
+	s.mux.Handle("POST /api/v1/shared-with-me/{shareId}/upload", s.requireAuth(http.HandlerFunc(s.handleSharedWithMeUpload)))
+
 	// Sécurité du compte (mot de passe, 2FA TOTP, sessions actives, journal d'activité)
 	s.mux.Handle("POST /api/v1/account/password", s.requireAuth(http.HandlerFunc(s.handleChangePassword)))
 	s.mux.Handle("GET /api/v1/account/sessions", s.requireAuth(http.HandlerFunc(s.handleListSessions)))

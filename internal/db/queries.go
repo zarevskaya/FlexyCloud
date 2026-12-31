@@ -346,6 +346,14 @@ type Repository interface {
 	CreateSyncRun(ctx context.Context, run SyncRun) error
 	FinishSyncRun(ctx context.Context, run SyncRun) error
 	ListSyncRuns(ctx context.Context, jobID string, limit int) ([]SyncRun, error)
+
+	ListUserDirectory(ctx context.Context, excludeUserID string) ([]DirectoryUser, error)
+	CreateUserShare(ctx context.Context, s UserShare) (UserShare, error)
+	UpdateUserSharePermission(ctx context.Context, ownerID, shareID, permission string) error
+	DeleteUserShare(ctx context.Context, ownerID, shareID string) error
+	ListUserSharesSent(ctx context.Context, ownerID string) ([]UserShare, error)
+	ListUserSharesReceived(ctx context.Context, recipientID string) ([]UserShare, error)
+	GetUserShareForRecipient(ctx context.Context, recipientID, shareID string) (UserShare, error)
 }
 
 type SQLiteRepo struct {

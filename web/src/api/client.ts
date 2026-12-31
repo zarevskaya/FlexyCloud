@@ -9,6 +9,7 @@ import type {
   Branding,
   ConfigRestoreSummary,
   DashboardResponse,
+  DirectoryUser,
   DropLinkRecord,
   FavoritesResponse,
   FileRecord,
@@ -34,6 +35,7 @@ import type {
   SearchFilters,
   SearchResponse,
   SessionView,
+  SharedWithMeListResponse,
   ShareRecord,
   SyncBrowseResponse,
   SyncDryRunResult,
@@ -45,6 +47,7 @@ import type {
   User,
   UserPreferences,
   UserPreferencesPatch,
+  UserShareRecord,
   WebDAVListResponse,
   WebDAVMountAdmin,
   WebDAVMountPayload,
@@ -1496,6 +1499,97 @@ export const api = {
         }
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(data as { id: string; name: string; size: number });
+        } else {
+          const msg =
+            (data && typeof data.error === 'string' && data.error) ||
+            `Échec de l'envoi (HTTP ${xhr.status})`;
+          reject(new ApiError(xhr.status, msg, data));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError(0, 'Erreur réseau pendant le transfert'));
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      xhr.send(fd);
+    });
+  },
+
+  listUserDirectory(): Promise<{ users: DirectoryUser[] }> {
+    return request<{ users: DirectoryUser[] }>('/api/v1/users/directory');
+  },
+
+  listUserSharesSent(): Promise<{ shares: UserShareRecord[] }> {
+    return request<{ shares: UserShareRecord[] }>('/api/v1/user-shares');
+  },
+
+  createUserShare(payload: {
+    kind: 'file' | 'folder';
+    id: string;
+    recipientId: string;
+    permission: 'read' | 'write';
+  }): Promise<UserShareRecord> {
+    return request<UserShareRecord>('/api/v1/user-shares', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateUserSharePermission(id: string, permission: 'read' | 'write'): Promise<{ permission: string }> {
+    return request<{ permission: string }>(`/api/v1/user-shares/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ permission }),
+    });
+  },
+
+  deleteUserShare(id: string): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/v1/user-shares/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  listSharedWithMe(): Promise<{ shares: UserShareRecord[] }> {
+    return request<{ shares: UserShareRecord[] }>('/api/v1/shared-with-me');
+  },
+
+  listSharedFolder(shareId: string, folderId?: string | null): Promise<SharedWithMeListResponse> {
+    const qs = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : '';
+    return request<SharedWithMeListResponse>(
+      `/api/v1/shared-with-me/${encodeURIComponent(shareId)}/list${qs}`,
+    );
+  },
+
+  sharedDownloadUrl(shareId: string, fileId?: string | null, inline = false): string {
+    const params = new URLSearchParams();
+    if (fileId) params.set('file_id', fileId);
+    if (inline) params.set('inline', '1');
+    const qs = params.toString();
+    return `/api/v1/shared-with-me/${encodeURIComponent(shareId)}/download${qs ? `?${qs}` : ''}`;
+  },
+
+  uploadToSharedFolder(
+    shareId: string,
+    file: File,
+    folderId?: string | null,
+    onProgress?: (pct: number) => void,
+  ): Promise<FileRecord> {
+    return new Promise((resolve, reject) => {
+      const qs = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : '';
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/v1/shared-with-me/${encodeURIComponent(shareId)}/upload${qs}`);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        let data: Record<string, unknown> | null = null;
+        try {
+          data = JSON.parse(xhr.responseText) as Record<string, unknown>;
+        } catch {
+          // ignore
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data as unknown as FileRecord);
         } else {
           const msg =
             (data && typeof data.error === 'string' && data.error) ||

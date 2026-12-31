@@ -1,6 +1,6 @@
-import { FormEvent, useState } from 'react';
-import { Check, Copy, Link2 } from 'lucide-react';
-import { api, ApiError, ShareRecord } from '../api/client';
+import { FormEvent, useEffect, useState } from 'react';
+import { Check, Copy, Link2, Users } from 'lucide-react';
+import { api, ApiError, DirectoryUser, ShareRecord, UserShareRecord } from '../api/client';
 
 interface ShareModalProps {
   kind: 'file' | 'folder';
@@ -11,7 +11,10 @@ interface ShareModalProps {
 }
 
 export function ShareModal({ kind, id, name, onCreated, onClose }: ShareModalProps) {
-  const [expiresHours, setExpiresHours] = useState<string>('168'); // 7 jours par défaut
+  const [mode, setMode] = useState<'public' | 'user'>('public');
+
+  // Lien public
+  const [expiresHours, setExpiresHours] = useState<string>('168');
   const [password, setPassword] = useState('');
   const [maxDownloads, setMaxDownloads] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,9 +22,31 @@ export function ShareModal({ kind, id, name, onCreated, onClose }: ShareModalPro
   const [created, setCreated] = useState<ShareRecord | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Partage interne avec un utilisateur
+  const [users, setUsers] = useState<DirectoryUser[]>([]);
+  const [usersLoaded, setUsersLoaded] = useState(false);
+  const [recipientId, setRecipientId] = useState('');
+  const [permission, setPermission] = useState<'read' | 'write'>('read');
+  const [createdUserShare, setCreatedUserShare] = useState<UserShareRecord | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'user' || usersLoaded) return;
+    api
+      .listUserDirectory()
+      .then((res) => {
+        const list = res.users ?? [];
+        setUsers(list);
+        if (list.length > 0 && !recipientId) {
+          setRecipientId(list[0].id);
+        }
+        setUsersLoaded(true);
+      })
+      .catch(() => setUsersLoaded(true));
+  }, [mode, usersLoaded, recipientId]);
+
   const shareUrl = created ? `${window.location.origin}/s/${created.token}` : '';
 
-  async function handleSubmit(e: FormEvent) {
+  async function handlePublicSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
@@ -39,6 +64,26 @@ export function ShareModal({ kind, id, name, onCreated, onClose }: ShareModalPro
       onCreated(sh);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Création du lien impossible.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleUserSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!recipientId) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const us = await api.createUserShare({
+        kind,
+        id,
+        recipientId,
+        permission: kind === 'folder' ? permission : 'read',
+      });
+      setCreatedUserShare(us);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Partage interne impossible.');
     } finally {
       setLoading(false);
     }
@@ -62,13 +107,44 @@ export function ShareModal({ kind, id, name, onCreated, onClose }: ShareModalPro
       <div className="cloud-panel cloud-modal-in w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
         <div className="mb-4 flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-            <Link2 className="h-5 w-5" />
+            {mode === 'public' ? <Link2 className="h-5 w-5" /> : <Users className="h-5 w-5" />}
           </div>
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-white">Créer un lien de partage</h2>
+            <h2 className="text-base font-semibold text-white">Partager</h2>
             <p className="truncate text-xs text-slate-400">{name}</p>
           </div>
         </div>
+
+        {!created && !createdUserShare && (
+          <div className="mb-4 grid grid-cols-2 rounded-xl border border-slate-800 bg-slate-950/60 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('public');
+                setError(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition ${
+                mode === 'public' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              <span>Lien public</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('user');
+                setError(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition ${
+                mode === 'user' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>Avec un utilisateur</span>
+            </button>
+          </div>
+        )}
 
         {created ? (
           <div className="space-y-4">
@@ -103,8 +179,25 @@ export function ShareModal({ kind, id, name, onCreated, onClose }: ShareModalPro
               </button>
             </div>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+        ) : createdUserShare ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+              Partagé avec <strong>{createdUserShare.recipientUsername}</strong> (
+              {createdUserShare.permission === 'write' ? 'Lecture & écriture' : 'Lecture seule'}).
+              Vous pouvez modifier ou révoquer cet accès dans <strong>Partages → Utilisateurs</strong>.
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        ) : mode === 'public' ? (
+          <form onSubmit={handlePublicSubmit} className="space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-slate-300">Expiration</label>
               <select
@@ -169,6 +262,78 @@ export function ShareModal({ kind, id, name, onCreated, onClose }: ShareModalPro
               >
                 {loading ? 'Création…' : 'Générer le lien'}
               </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleUserSubmit} className="space-y-4">
+            {!usersLoaded ? (
+              <div className="py-6 text-center text-xs text-slate-400">
+                Chargement des utilisateurs…
+              </div>
+            ) : users.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+                Aucun autre utilisateur sur cette instance FlexyCloud.
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                    Utilisateur destinataire
+                  </label>
+                  <select
+                    value={recipientId}
+                    onChange={(e) => setRecipientId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-sky-500 focus:outline-none"
+                  >
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.username}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {kind === 'folder' && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                      Permission
+                    </label>
+                    <select
+                      value={permission}
+                      onChange={(e) => setPermission(e.target.value as 'read' | 'write')}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="read">Lecture seule (consulter &amp; télécharger)</option>
+                      <option value="write">Lecture &amp; écriture (peut déposer des fichiers)</option>
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
+
+            {error && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">
+                {error}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              >
+                Annuler
+              </button>
+              {users.length > 0 && (
+                <button
+                  type="submit"
+                  disabled={loading || !recipientId}
+                  className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+                >
+                  {loading ? 'Partage…' : 'Partager'}
+                </button>
+              )}
             </div>
           </form>
         )}

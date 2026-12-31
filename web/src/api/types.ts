@@ -839,3 +839,30 @@ export interface PublicDropInfo {
   remainingFiles: number | null;
   remainingBytes: number | null;
 }
+
+export interface DirectoryUser {
+  id: string;
+  username: string;
+}
+
+export interface UserShareRecord {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  recipientId: string;
+  recipientUsername: string;
+  kind: 'file' | 'folder';
+  folderId: string | null;
+  fileId: string | null;
+  itemName: string;
+  permission: 'read' | 'write';
+  createdAt: number;
+}
+
+export interface SharedWithMeListResponse {
+  share: UserShareRecord;
+  folderId: string;
+  breadcrumbs: Folder[];
+  folders: Folder[];
+  files: FileRecord[];
+}

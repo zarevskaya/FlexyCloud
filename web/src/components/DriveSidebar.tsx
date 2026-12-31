@@ -16,6 +16,7 @@ import {
   Star,
   Sun,
   Trash2,
+  Users,
 } from 'lucide-react';
 import {
   Branding,
@@ -31,6 +32,7 @@ export type DriveTabMode =
   | 'files'
   | 'photos'
   | 'favorites'
+  | 'shared'
   | 'shares'
   | 'sync'
   | 'storage'
@@ -138,6 +140,7 @@ export function DriveSidebar({
                 { id: 'files', label: 'Mes fichiers', Icon: FolderOpen },
                 { id: 'photos', label: 'Photos', Icon: Images },
                 { id: 'favorites', label: 'Favoris', Icon: Star, badge: starredCount },
+                { id: 'shared', label: 'Partagés avec moi', Icon: Users },
                 { id: 'shares', label: 'Partages', Icon: Share2 },
                 { id: 'sync', label: 'Synchronisations', Icon: RefreshCw },
                 { id: 'storage', label: 'Analyseur', Icon: PieChart },
@@ -416,6 +419,7 @@ export function DriveSidebar({
               { id: 'files', label: 'Fichiers', Icon: FolderOpen },
               { id: 'photos', label: 'Photos', Icon: Images },
               { id: 'favorites', label: 'Favoris', Icon: Star, badge: starredCount },
+              { id: 'shared', label: 'Reçus', Icon: Users },
               { id: 'shares', label: 'Partages', Icon: Share2 },
               { id: 'sync', label: 'Sync', Icon: RefreshCw },
               { id: 'storage', label: 'Analyseur', Icon: PieChart },
