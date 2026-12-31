@@ -106,6 +106,7 @@ func (s *Server) routes() {
 	// Routes protégées
 	s.mux.Handle("GET /api/v1/auth/me", s.requireAuth(http.HandlerFunc(s.handleMe)))
 	s.mux.Handle("GET /api/v1/dashboard", s.requireAuth(http.HandlerFunc(s.handleDashboard)))
+	s.mux.Handle("GET /api/v1/storage/analyze", s.requireAuth(http.HandlerFunc(s.handleStorageAnalyze)))
 	s.mux.Handle("GET /api/v1/files", s.requireAuth(http.HandlerFunc(s.handleList)))
 	s.mux.Handle("POST /api/v1/files", s.requireAuth(http.HandlerFunc(s.handleUpload)))
 	s.mux.Handle("POST /api/v1/uploads/init", s.requireAuth(http.HandlerFunc(s.handleChunkUploadInit)))

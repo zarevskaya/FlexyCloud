@@ -8,6 +8,7 @@ import {
   Lock,
   LogOut,
   Moon,
+  PieChart,
   RefreshCw,
   Server,
   Settings,
@@ -32,6 +33,7 @@ export type DriveTabMode =
   | 'favorites'
   | 'shares'
   | 'sync'
+  | 'storage'
   | 'trash'
   | 'settings'
   | 's3'
@@ -138,6 +140,7 @@ export function DriveSidebar({
                 { id: 'favorites', label: 'Favoris', Icon: Star, badge: starredCount },
                 { id: 'shares', label: 'Partages', Icon: Share2 },
                 { id: 'sync', label: 'Synchronisations', Icon: RefreshCw },
+                { id: 'storage', label: 'Analyseur', Icon: PieChart },
                 { id: 'trash', label: 'Corbeille', Icon: Trash2, badge: trashCount },
                 { id: 'settings', label: 'Paramètres', Icon: Settings },
               ] as Array<{ id: DriveTabMode; label: string; Icon: typeof FolderOpen; badge?: number }>
@@ -415,6 +418,7 @@ export function DriveSidebar({
               { id: 'favorites', label: 'Favoris', Icon: Star, badge: starredCount },
               { id: 'shares', label: 'Partages', Icon: Share2 },
               { id: 'sync', label: 'Sync', Icon: RefreshCw },
+              { id: 'storage', label: 'Analyseur', Icon: PieChart },
               { id: 'trash', label: 'Corbeille', Icon: Trash2, badge: trashCount },
               { id: 'settings', label: 'Paramètres', Icon: Settings },
             ] as Array<{ id: DriveTabMode; label: string; Icon: typeof FolderOpen; badge?: number }>

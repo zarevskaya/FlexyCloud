@@ -780,3 +780,32 @@ export interface SyncBrowseResponse {
   files: SyncBrowseFile[];
   totalFiles: number;
 }
+
+export interface StorageFileEntry {
+  id: string;
+  folderId: string | null;
+  folderPath: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  sha256: string;
+  createdAt: number;
+}
+
+export interface DuplicateGroup {
+  sha256: string;
+  size: number;
+  count: number;
+  reclaimableBytes: number;
+  files: StorageFileEntry[];
+}
+
+export interface StorageAnalysisResponse {
+  totalFiles: number;
+  totalBytes: number;
+  duplicateGroupsCount: number;
+  duplicateFilesCount: number;
+  totalReclaimableBytes: number;
+  largestFiles: StorageFileEntry[];
+  duplicateGroups: DuplicateGroup[];
+}

@@ -114,6 +114,9 @@ const FavoritesView = lazy(() =>
 const TrashView = lazy(() =>
   import('../components/TrashView').then((m) => ({ default: m.TrashView })),
 );
+const StorageAnalyzerView = lazy(() =>
+  import('../components/StorageAnalyzerView').then((m) => ({ default: m.StorageAnalyzerView })),
+);
 const RemoteBrowserView = lazy(() =>
   import('../components/RemoteBrowserView').then((m) => ({ default: m.RemoteBrowserView })),
 );
@@ -3166,6 +3169,19 @@ export function DrivePage({
               onMountsChanged={() => void loadExternalMounts()}
               onNotify={notify}
               onApiError={handleApiError}
+            />
+          </Suspense>
+        ) : tab === 'storage' ? (
+          <Suspense fallback={<ViewFallback />}>
+            <StorageAnalyzerView
+              onOpenFolder={(id) => {
+                setTab('files');
+                setSearch('');
+                setFolderId(id);
+              }}
+              onPreview={(f) => setPreviewFile(f)}
+              onTrashChanged={() => setTrashCount((c) => c + 1)}
+              onNotify={notify}
             />
           </Suspense>
         ) : (

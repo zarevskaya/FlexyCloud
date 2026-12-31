@@ -28,6 +28,7 @@ import type {
   SFTPMountAdmin,
   SFTPMountPayload,
   SFTPMountSummary,
+  StorageAnalysisResponse,
   SearchFilters,
   SearchResponse,
   SessionView,
@@ -158,6 +159,10 @@ export const api = {
 
   getDashboard(): Promise<DashboardResponse> {
     return request<DashboardResponse>('/api/v1/dashboard');
+  },
+
+  analyzeStorage(): Promise<StorageAnalysisResponse> {
+    return request<StorageAnalysisResponse>('/api/v1/storage/analyze');
   },
 
   setup(code: string, username: string, password: string): Promise<{ user: User }> {
