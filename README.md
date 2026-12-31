@@ -6,7 +6,7 @@
 Stockez, éditez, partagez et synchronisez vos fichiers depuis votre navigateur, votre mobile ou votre explorateur de fichiers.</p>
 
 <p align="center">
-  <a href="https://github.com/zarevskaya/FlexyCloud/releases"><img src="https://img.shields.io/badge/version-1.6.1-blue" alt="Version 1.6.1"></a>
+  <a href="https://github.com/zarevskaya/FlexyCloud/releases"><img src="https://img.shields.io/badge/version-1.7.0-blue" alt="Version 1.7.0"></a>
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker Compose">
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8" alt="Go 1.26">
 </p>
@@ -34,9 +34,9 @@ Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab
 
 ## Ce que FlexyCloud permet de faire
 
-- **Drive & gestion de fichiers** : envoyez des fichiers volumineux ou des dossiers entiers par glisser-déposer, parcourez vos **photos et vidéos** avec miniatures automatiques, organisez avec des tags et favoris, retrouvez d’anciennes versions d’un fichier, restaurez depuis la corbeille ou téléchargez un dossier complet en ZIP à la volée.
+- **Drive, prévisualisation riche & analyseur de stockage** : envoyez des fichiers volumineux ou des dossiers entiers par glisser-déposer, parcourez vos **photos et vidéos** avec miniatures automatiques, prévisualisez vos **Markdown** rendus, tableaux **CSV/TSV** filtrables et **audio** avec vitesse/enchaînement, repérez vos **gros fichiers et doublons (SHA-256)** via l’Analyseur, organisez avec des tags et favoris, retrouvez d’anciennes versions d’un fichier, restaurez depuis la corbeille ou téléchargez un dossier complet en ZIP à la volée.
 - **Éditeur de texte intégré** : modifiez directement vos notes Markdown, fichiers texte, JSON, YAML ou scripts depuis l’interface web, sans avoir à les télécharger puis les renvoyer.
-- **Partages publics maîtrisés** : créez des liens de partage pour un fichier ou un dossier complet, avec la possibilité d’ajouter un **mot de passe**, une **date d’expiration** et une **limite de téléchargements**.
+- **Partages publics, dépôts inversés & partages internes** : créez des liens de téléchargement publics (mot de passe, expiration, limite de téléchargements), des **liens de dépôt en aveugle (File Drop `/d/{token}`)** pour recevoir des fichiers de tiers sans exposer votre cloud, ainsi que des **partages internes** entre utilisateurs FlexyCloud en lecture seule ou lecture/écriture.
 - **Lecteur réseau WebDAV à la demande** : désactivé par défaut pour ne rien exposer inutilement ; activez-le quand vous en avez besoin pour monter votre cloud comme un disque sur Windows, macOS, Linux ou `rclone`, avec des mots de passe d’application dédiés compatibles avec la 2FA.
 - **Stockages externes & synchronisations** : connectez vos buckets **S3** (RustFS, MinIO, Garage, Cloudflare R2…), serveurs **SSH/SFTP** ou **WebDAV** distants, programmez des synchronisations chiffrées (avec mode simulation `dry-run` et protection anti-suppression) et parcourez directement vos fichiers synchronisés déchiffrés.
 - **Antivirus ClamAV (optionnel)** : analysez les fichiers déposés grâce au service ClamAV intégré au `docker-compose.yml` (profil `antivirus`, désactivé par défaut pour préserver votre RAM).
@@ -47,7 +47,7 @@ Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab
 
 ## Sécurité pensée pour le quotidien
 
-- **Accès protégé** : double authentification (**2FA TOTP**), connexion **SSO / OIDC** (Authentik, Authelia…), mots de passe d’application séparés pour WebDAV, verrouillage automatique après inactivité et suivi des connexions.
+- **Accès protégé** : connexion sans mot de passe par **Passkeys (WebAuthn / FIDO2)**, double authentification (**2FA TOTP**), connexion **SSO / OIDC** (Authentik, Authelia…), mots de passe d’application séparés pour WebDAV, verrouillage automatique après inactivité et suivi des connexions.
 - **Secrets chiffrés au repos** : les identifiants de vos stockages externes (S3, SFTP, WebDAV), vos clés 2FA et vos sauvegardes `.fcbackup` sont chiffrés ; les mots de passe des liens de partage sont protégés contre les attaques par force brute.
 - **Conteneur isolé** : FlexyCloud s’exécute sans privilèges administrateur, avec système de fichiers en lecture seule et capacités système supprimées, pour limiter l’impact en cas d’incident.
 - **HTTPS prêt à l’emploi** : indiquez simplement votre nom de domaine pour activer automatiquement les cookies sécurisés et le chiffrement strict côté navigateur (HSTS).

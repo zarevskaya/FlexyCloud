@@ -61,7 +61,7 @@ export default function App() {
     providerName: 'SSO',
   });
   const [passkeysAvailable, setPasskeysAvailable] = useState<boolean>(false);
-  const [appVersion, setAppVersion] = useState<string>('1.6.1');
+  const [appVersion, setAppVersion] = useState<string>('1.7.0');
   const [wallpaperVersion, setWallpaperVersion] = useState<number>(() => Date.now());
 
   const handlePrefsChange = useCallback((next: UserPreferences) => {
