@@ -16,7 +16,16 @@ Stockez, éditez, partagez et synchronisez vos fichiers depuis votre navigateur,
 ## Aperçu
 
 <p align="center">
-  <img src="screenshots/files-v2.png" alt="Galerie de fichiers et activité récente FlexyCloud" width="100%">
+  <img src="screenshots/1.png" alt="Aperçu FlexyCloud 1" width="100%">
+</p>
+<p align="center">
+  <img src="screenshots/2.png" alt="Aperçu FlexyCloud 2" width="100%">
+</p>
+<p align="center">
+  <img src="screenshots/3.png" alt="Aperçu FlexyCloud 3" width="100%">
+</p>
+<p align="center">
+  <img src="screenshots/4.png" alt="Aperçu FlexyCloud 4" width="100%">
 </p>
 
 Conçu pour un usage personnel ou en petite équipe sur un serveur ou un homelab, **FlexyCloud** regroupe tout dans un seul binaire Go avec base de données intégrée : aucune base externe à installer, faible consommation mémoire (~30 Mo au repos) et prise en main immédiate.
